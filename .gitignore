@@ -1,0 +1,5 @@
+/.idea/
+/precheck_results/
+*/tmp
+*/*/tmppython/saved_agents/*.pkl
+python/saved_memories/*.pkl
