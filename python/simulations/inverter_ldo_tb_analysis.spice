@@ -1,0 +1,118 @@
+** Analysis script for inverter_ldo_tb.spice
+** Focuses on transient response (key metric from the paper)
+** Paper targets: tr < 50ns, ts < 10us, Vout_drop < 20% of Vref
+**
+** Note: DC OP direct ne converge pas pour LDO boucle fermee haute gain.
+** Approche: transitoire avec CI => regime etabli = DC OP effectif.
+
+.OPTIONS itl1=500 itl2=200 itl4=300
+
+** -------------------------------------------------------
+** 1. DEMARRAGE LDO (sans charge): verifie regulation a Vout~Vref
+**    Si LDO fonctionne: Vout monte vers ~0.8V et se stabilise
+** -------------------------------------------------------
+* Startup: charge DC legere (IL_dc=10mA), mesure AVANT la pulse (t=0.5-1us)
+* Note: alter IL dc=X change le DC OP mais pas la PULSE transiente.
+*       Le PULSE demarre a Tstart=1us => mesure de 0.5-1us = regime etabli light-load
+tran 1n 2u uic
+wrdata inverter_ldo_tb_startup v(Vout) v(xinverter_ldo.Vcp) v(xinverter_ldo.Vota)
+echo "=== Startup transitoire termine ==="
+meas tran Vout_ss  AVG v(Vout) from=500n to=1u
+meas tran Vcp_ss   AVG v(xinverter_ldo.Vcp) from=500n to=1u
+echo "Vout regime etabli (0.5-1us, avant pulse):"
+print Vout_ss
+echo "Vcp regime etabli:"
+print Vcp_ss
+echo "=> Attendu: Vout_ss ~ 0.8V, Vcp_ss ~ 2-2.5V"
+
+** -------------------------------------------------------
+** 2. COURANT DE REPOS (Iq)
+**    Mesure Idd total pendant light load (avant pulse), Iq = Idd - IL_lo
+** -------------------------------------------------------
+* Idd = -i(Vdd) (convention ngspice: i(Vsource) positif = courant dans le +)
+meas tran Idd_avg AVG i(Vdd) from=500n to=1u
+echo "=== Courant de repos ==="
+echo "Idd total (0.5-1us, IL_lo=1mA):"
+print Idd_avg
+echo "=> Iq = |Idd_avg| - IL_lo  (les deux sont negatifs en convention ngspice)"
+echo "=> Attendu: Iq < 1mA (quiescent current << IL_hi=100mA)"
+
+** -------------------------------------------------------
+** 3. TRANSITOIRE DE CHARGE: Vout_min (lo->hi) + Vout_max (hi->lo) + ts_under
+**    Pulse Thalf=500ns (spec papier): mesure valide avant onset oscillation DC
+**    NOTE: LDO oscille a ~1MHz sous charge DC 100mA soutenue (limitcycle Cfe+Mn_ctrl+CC-CP)
+**          => Thalf=500ns evite ce regime; vout_min a t=1.02us est correct
+** -------------------------------------------------------
+reset
+tran 1n 5u uic
+wrdata inverter_ldo_tb_load_transient v(Vout) v(xinverter_ldo.Vcp) v(xinverter_ldo.Vota)
+echo "=== Transitoire de charge termine ==="
+
+* Undershoot: minimum Vout pendant la montee de charge (1-5us)
+meas tran Vout_min MIN v(Vout) from=1u to=5u
+echo "Vout minimum (undershoot):"
+print Vout_min
+echo "=> Attendu: Vout_min > 0.64V (80% de Vref)"
+
+* Overshoot: maximum Vout dans la fenetre 1er retour (1.5-2.4us)
+meas tran Vout_max MAX v(Vout) from=1.5u to=2.4u
+echo "Vout maximum (1er overshoot apres load release):"
+print Vout_max
+echo "=> Attendu: Vout_max < 0.96V (120% de Vref)"
+
+* Temps de retablissement apres undershoot:
+*   TRIG: Vout passe sous 0.75V apres Tstart=1us (TD=0.9us pour ignorer startup)
+*   TARG: Vout remonte au-dessus de 0.79V (95% de Vref=0.8V)
+meas tran ts_under TRIG v(Vout) VAL=0.75 FALL=1 TD=0.9u TARG v(Vout) VAL=0.79 RISE=1 TD=1u
+echo "Temps de retablissement apres undershoot (0.75V fall->0.79V rise):"
+print ts_under
+echo "=> Attendu: ts_under < 500ns"
+
+** -------------------------------------------------------
+** 4. REGULATION DE CHARGE (load regulation)
+**    Pulse longue (Thalf=10us) pour atteindre regime etabli a 100mA
+**    => Load reg = (Vout_hi - Vout_lo) / (IL_hi - IL_lo)
+** -------------------------------------------------------
+* Modifie la pulse: IL monte a 100mA pendant 10us (suffisant pour settling)
+reset
+alter IL PULSE('IL_lo' 'IL_hi' 'Tstart' 'Tedge' 'Tedge' 10u 20u 0)
+tran 1n 15u uic
+wrdata inverter_ldo_tb_load_reg v(Vout) v(xinverter_ldo.Vcp)
+echo "=== Regulation de charge terminee ==="
+* Vout_lo: 1mA avant le step (0.5-1us)
+meas tran Vout_lo  AVG v(Vout) from=500n to=1u
+* Vout_hi: 100mA apres settling (~10us dans la pulse => 1-11us => mesurer 9-10us)
+meas tran Vout_hi  AVG v(Vout) from=9u to=10u
+echo "Vout a IL_lo=1mA (0.5-1us):"
+print Vout_lo
+echo "Vout a IL_hi=100mA (9-10us):"
+print Vout_hi
+echo "Load regulation = (Vout_hi - Vout_lo) / (IL_hi - IL_lo)"
+echo "=> Attendu: |Vout_hi - Vout_lo| < 20mV => charge reg < 200mV/A"
+
+** -------------------------------------------------------
+** 5. REGULATION DE LIGNE (line regulation)
+**    Compare Vout_ss a Vdd=1.8V vs Vdd=2.0V (load legere: IL_dc=10mA)
+**    => Line reg = (Vout_2.0 - Vout_1.8) / (2.0 - 1.8)
+** -------------------------------------------------------
+* Etape 4a: Vdd=1.8V (deja fait dans startup, reutiliser Vout_ss)
+reset
+tran 1n 2u uic
+meas tran Vout_line_lo AVG v(Vout) from=500n to=1u
+echo "Vout a Vdd=1.8V (avant pulse):"
+print Vout_line_lo
+
+* Etape 4b: Vdd=2.0V
+reset
+alter Vdd dc=2.0
+tran 1n 2u uic
+wrdata inverter_ldo_tb_line_reg v(Vout) v(xinverter_ldo.Vcp)
+echo "=== Regulation de ligne terminee ==="
+meas tran Vout_line_hi AVG v(Vout) from=500n to=1u
+echo "Vout a Vdd=2.0V:"
+print Vout_line_hi
+echo "=> Attendu: |Vout_line_hi - Vout_line_lo| < 10mV"
+
+* Restaurer Vdd=1.8V pour simulations suivantes
+alter Vdd dc=1.8
+

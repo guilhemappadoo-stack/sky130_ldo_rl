@@ -1,0 +1,77 @@
+* ldo_tb_analysis_ff.spice — Loop gain + PSRR uniquement pour corner FF
+.OPTIONS itl1=200
+.OPTIONS itl2=200
+.OPTIONS itl4=200
+
+* Loop stability at min load (10µA)
+alter IL1 dc=10u
+let runs=2
+let run=0
+
+alter @Vprobe1[acmag]=1
+alter @Iprobe1[acmag]=0
+
+dowhile run<runs
+set run=$&run
+set temp=27
+
+ac dec 10 1 10G
+
+alter @Vprobe1[acmag]=0
+alter @Iprobe1[acmag]=1
+
+let run=run+1
+end
+
+let ip11 = ac1.i(Vprobe1)
+let ip12 = ac1.i(Vprobe2)
+let ip21 = ac2.i(Vprobe1)
+let ip22 = ac2.i(Vprobe2)
+let vprb1 = ac1.v(probe)
+let vprb2 = ac2.v(probe)
+
+let av = 1/(1/(2*(ip11*vprb2-vprb1*ip21)+vprb1+ip21)-1)
+
+wrdata ldo_tb_loop_gain_minload_ff mag(av) vp(av)
+
+* Loop stability at max load (10mA)
+reset all
+alter IL1 dc=10m
+let runs=2
+let run=0
+
+alter @Vprobe1[acmag]=1
+alter @Iprobe1[acmag]=0
+
+dowhile run<runs
+set run=$&run
+set temp=27
+
+ac dec 10 1 10G
+
+alter @Vprobe1[acmag]=0
+alter @Iprobe1[acmag]=1
+
+let run=run+1
+end
+
+let ip11 = ac3.i(Vprobe1)
+let ip12 = ac3.i(Vprobe2)
+let ip21 = ac4.i(Vprobe1)
+let ip22 = ac4.i(Vprobe2)
+let vprb1 = ac3.v(probe)
+let vprb2 = ac4.v(probe)
+
+let av = 1/(1/(2*(ip11*vprb2-vprb1*ip21)+vprb1+ip21)-1)
+
+wrdata ldo_tb_loop_gain_maxload_ff mag(av) vp(av)
+
+* PSRR at max load (10mA)
+alter IL dc=10m
+ac dec 10 1 10G
+wrdata ldo_tb_psrr_maxload_ff mag(Vreg) vp(Vreg)
+
+* PSRR at min load (10µA)
+alter IL dc=10u
+ac dec 10 1 10G
+wrdata ldo_tb_psrr_minload_ff mag(Vreg) vp(Vreg)

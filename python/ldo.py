@@ -107,9 +107,13 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
             ldo_tb_vars.writelines(lines)
             ldo_tb_vars.close()
             
-            print('*** Simulations for Loop Stability, load regulation, DC and PSRR ***')
+            print('*** Simulations TT: Loop Stability, load regulation, DC and PSRR ***')
             os.system(f'cd {SPICE_NETLIST_DIR}; ngspice -b -o ldo_tb.log ldo_tb.spice')
-            print('*** Simulations Done! ***')
+            print('*** Simulations SS corner: Loop Stability + PSRR ***')
+            os.system(f'cd {SPICE_NETLIST_DIR}; ngspice -b -o ldo_tb_ss.log ldo_tb_ss.spice')
+            print('*** Simulations FF corner: Loop Stability + PSRR ***')
+            os.system(f'cd {SPICE_NETLIST_DIR}; ngspice -b -o ldo_tb_ff.log ldo_tb_ff.spice')
+            print('*** All PVT Simulations Done! ***')
         except:
             print('ERROR')
 
@@ -161,9 +165,9 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
             [
                 ['Drop-out voltage (mV)', self.Vdrop*1e3, self.Vdrop_target*1e3],
                 ['Load regulation (mV)', self.Vload_reg_delta*1e3, self.Vload_reg_delta_target*1e3],
-                
-                # ['Line regulation at minload (mV)', self.Vline_reg_minload_delta*1e3, self.Vline_reg_delta_target*1e3],
-                # ['Line regulation at maxload (mV)', self.Vline_reg_maxload_delta*1e3, self.Vline_reg_delta_target*1e3],
+                ['Settling time (µs)', self.Ts*1e6, self.Ts_target*1e6],
+                ['Line regulation at minload (mV)', self.Vline_reg_minload_delta*1e3, self.Vline_reg_delta_target*1e3],
+                ['Line regulation at maxload (mV)', self.Vline_reg_maxload_delta*1e3, self.Vline_reg_delta_target*1e3],
                 
                 ['PSRR worst maxload (dB) < 10kHz', 20*np.log10(self.PSRR_maxload_worst_10kHz), 20*np.log10(self.PSRR_target_10kHz)],
                 ['PSRR worst maxload (dB) < 1MHz', 20*np.log10(self.PSRR_maxload_worst_1MHz), 20*np.log10(self.PSRR_target_1MHz)],
@@ -181,9 +185,9 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
                 
                 ['Vdrop score', self.Vdrop_score, ''],
                 ['Load regulation score', self.load_reg_score, ''],
-                
-                # ['Line regulation score at minload', self.line_reg_minload_score, ''],
-                # ['Line regulation score at maxload', self.line_reg_maxload_score, ''],
+                ['Settling time score', self.Ts_score, ''],
+                ['Line regulation score at minload', self.line_reg_minload_score, ''],
+                ['Line regulation score at maxload', self.line_reg_maxload_score, ''],
                 
                 ['PSRR worst maxload (dB) < 10kHz score', self.PSRR_maxload_worst_10kHz_score, ''],
                 ['PSRR worst maxload (dB) < 1MHz score', self.PSRR_maxload_worst_1MHz_score, ''],
@@ -302,6 +306,51 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
         
         return observation
         
+    def _parse_ac_worst(self, base_name, idx_10kHz, idx_1MHz):
+        """Parse les résultats AC pour TT+SS+FF et retourne le pire cas par bande."""
+        worst_10kHz = 10.0
+        worst_1MHz = 10.0
+        worst_above_1MHz = 10.0
+        for suffix in ['', '_ss', '_ff']:
+            try:
+                res = self.sim_results.ac(file_name=f'{base_name}{suffix}')
+                if res is None or len(res) < 2:
+                    continue
+                data = res[1]
+                w10 = max(data[:min(idx_10kHz, len(data))]) if len(data) > 0 else 10.0
+                w1M = max(data[:min(idx_1MHz, len(data))]) if len(data) > 0 else 10.0
+                wAb = max(data[min(idx_1MHz, len(data)):]) if len(data) > idx_1MHz else 10.0
+                worst_10kHz = max(worst_10kHz, w10)
+                worst_1MHz = max(worst_1MHz, w1M)
+                worst_above_1MHz = max(worst_above_1MHz, wAb)
+            except Exception:
+                pass
+        return worst_10kHz, worst_1MHz, worst_above_1MHz
+
+    def _parse_pm_worst(self, base_name):
+        """Parse le loop gain pour TT+SS+FF et retourne la PM minimale (pire cas)."""
+        pm_worst = 180.0
+        for suffix in ['', '_ss', '_ff']:
+            try:
+                res = self.sim_results.ac(file_name=f'{base_name}{suffix}')
+                if res is None:
+                    continue
+                mag = 20 * np.log10(res[1])
+                phase = res[2]
+                if mag[0] >= 0:
+                    try:
+                        idx = [i for i, j in enumerate(mag[:-1] * mag[1:]) if j < 0][0] + 1
+                        pm = np.min(phase[:idx]) + 180
+                    except Exception:
+                        pm = np.min(phase) + 180
+                    if 0 <= pm <= 180:
+                        pm_worst = min(pm_worst, pm)
+                else:
+                    pm_worst = 0.0  # gain < 0 dès le début → instable
+            except Exception:
+                pass
+        return pm_worst if pm_worst < 180.0 else 0.0
+
     def _get_info(self):
         '''Evaluate the performance with Crash Protection'''
         
@@ -325,7 +374,7 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
 
         # --- 2. LOAD REGULATION ---
         try:
-            _, self.load_reg = self.sim_results.tran(file_name='ldo_tb_load_reg')
+            self.load_reg_time, self.load_reg = self.sim_results.tran(file_name='ldo_tb_load_reg')
             if self.load_reg is not None and len(self.load_reg) > 0:
                 idx_1 = int(len(self.load_reg)/4)
                 idx_2 = len(self.load_reg) - 1
@@ -333,30 +382,58 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
             else:
                 raise ValueError("Empty Load Reg results")
         except Exception as e:
-            self.Vload_reg_delta = 10.0 # Mauvaise régulation
-        
+            self.Vload_reg_delta = 10.0
+            self.load_reg_time = None
+            self.load_reg = None
+
         self.load_reg_score = np.min([(self.Vload_reg_delta_target - self.Vload_reg_delta) / (self.Vload_reg_delta_target + self.Vload_reg_delta), 0])
 
-        # --- 3. PSRR MAX LOAD ---
+        # --- 2b. SETTLING TIME (critère ±1% autour de la valeur régulée à maxload) ---
         try:
-            self.psrr_results_maxload = self.sim_results.ac(file_name='ldo_tb_psrr_maxload')
-            if self.psrr_results_maxload is not None and len(self.psrr_results_maxload) > 1:
-                freq = self.psrr_results_maxload[0]
-                idx_10kHz = int(10 * np.log10(self.PSRR_10kHz)) # Attention aux index ici aussi
-                idx_1MHz = int(10 * np.log10(self.PSRR_1MHz))
-                
-                # Protection slicing
-                data = self.psrr_results_maxload[1]
-                self.PSRR_maxload_worst_10kHz = max(data[:min(idx_10kHz, len(data))]) if len(data) > 0 else 10.0
-                self.PSRR_maxload_worst_1MHz = max(data[:min(idx_1MHz, len(data))]) if len(data) > 0 else 10.0
-                self.PSRR_maxload_worst_above_1MHz = max(data[min(idx_1MHz, len(data)):]) if len(data) > idx_1MHz else 10.0
+            t_arr = np.array(self.load_reg_time)
+            v_arr = np.array(self.load_reg)
+            n = len(v_arr)
+            v_final = np.mean(v_arr[3*n//4:])  # régime établi à maxload (75-100µs)
+            band = 0.01 * abs(v_final)
+            mask = (t_arr >= 0) & (t_arr <= 49e-6)  # avant la descente de charge à 50µs
+            t_m = t_arr[mask]
+            v_m = v_arr[mask]
+            out_of_band = np.where(np.abs(v_m - v_final) > band)[0]
+            if len(out_of_band) == 0:
+                self.Ts = 0.0
+            elif out_of_band[-1] + 1 >= len(t_m):
+                self.Ts = self.Ts_target * 10  # n'a pas convergé
             else:
-                raise ValueError("Empty PSRR Max results")
-        except Exception as e:
-            # Valeurs par défaut (10.0 en linéaire = 20dB de gain, c'est très mauvais pour un PSRR)
-            self.PSRR_maxload_worst_10kHz = 10.0
-            self.PSRR_maxload_worst_1MHz = 10.0
-            self.PSRR_maxload_worst_above_1MHz = 10.0
+                self.Ts = t_m[out_of_band[-1] + 1]
+        except Exception:
+            self.Ts = self.Ts_target * 10
+
+        self.Ts_score = np.min([(self.Ts_target - self.Ts) / (self.Ts_target + self.Ts), 0])
+
+        # --- 2c. LINE REGULATION (depuis le sweep DC déjà parsé) ---
+        try:
+            Vin_dc = np.array(self.dc_results[0])
+            Vout_dc = np.array(self.dc_results[1])
+            step = Vin_dc[1] - Vin_dc[0]
+            idx_lo = int(round((1.8 - Vin_dc[0]) / step))
+            idx_hi = int(round((2.2 - Vin_dc[0]) / step))
+            idx_lo = max(0, min(idx_lo, len(Vout_dc) - 1))
+            idx_hi = max(0, min(idx_hi, len(Vout_dc) - 1))
+            Vline_reg_delta = abs(Vout_dc[idx_hi] - Vout_dc[idx_lo])
+            self.Vline_reg_minload_delta = Vline_reg_delta
+            self.Vline_reg_maxload_delta = Vline_reg_delta
+        except Exception:
+            self.Vline_reg_minload_delta = 10.0
+            self.Vline_reg_maxload_delta = 10.0
+
+        self.line_reg_minload_score = np.min([(self.Vline_reg_delta_target - self.Vline_reg_minload_delta) / (self.Vline_reg_delta_target + self.Vline_reg_minload_delta), 0])
+        self.line_reg_maxload_score = np.min([(self.Vline_reg_delta_target - self.Vline_reg_maxload_delta) / (self.Vline_reg_delta_target + self.Vline_reg_maxload_delta), 0])
+
+        # --- 3. PSRR MAX LOAD (pire cas TT+SS+FF) ---
+        idx_10kHz = int(10 * np.log10(self.PSRR_10kHz))
+        idx_1MHz = int(10 * np.log10(self.PSRR_1MHz))
+        self.PSRR_maxload_worst_10kHz, self.PSRR_maxload_worst_1MHz, self.PSRR_maxload_worst_above_1MHz = \
+            self._parse_ac_worst('ldo_tb_psrr_maxload', idx_10kHz, idx_1MHz)
 
         # Calcul Scores PSRR Max Load
         if self.rew_eng == True:
@@ -374,22 +451,9 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
             self.PSRR_maxload_worst_1MHz_score = np.min([(self.PSRR_target_1MHz - self.PSRR_maxload_worst_1MHz) / (self.PSRR_maxload_worst_1MHz + self.PSRR_target_1MHz), 0])
             self.PSRR_maxload_worst_above_1MHz_score = np.min([(self.PSRR_target_above_1MHz - self.PSRR_maxload_worst_above_1MHz) / (self.PSRR_maxload_worst_above_1MHz + self.PSRR_target_above_1MHz), 0])
 
-        # --- 4. PSRR MIN LOAD ---
-        try:
-            self.psrr_results_minload = self.sim_results.ac(file_name='ldo_tb_psrr_minload')
-            if self.psrr_results_minload is not None and len(self.psrr_results_minload) > 1:
-                idx_10kHz = int(10 * np.log10(self.PSRR_10kHz))
-                idx_1MHz = int(10 * np.log10(self.PSRR_1MHz))
-                data = self.psrr_results_minload[1]
-                self.PSRR_minload_worst_10kHz = max(data[:min(idx_10kHz, len(data))]) if len(data) > 0 else 10.0
-                self.PSRR_minload_worst_1MHz = max(data[:min(idx_1MHz, len(data))]) if len(data) > 0 else 10.0
-                self.PSRR_minload_worst_above_1MHz = max(data[min(idx_1MHz, len(data)):]) if len(data) > idx_1MHz else 10.0
-            else:
-                raise ValueError("Empty PSRR Min results")
-        except Exception:
-            self.PSRR_minload_worst_10kHz = 10.0
-            self.PSRR_minload_worst_1MHz = 10.0
-            self.PSRR_minload_worst_above_1MHz = 10.0
+        # --- 4. PSRR MIN LOAD (pire cas TT+SS+FF) ---
+        self.PSRR_minload_worst_10kHz, self.PSRR_minload_worst_1MHz, self.PSRR_minload_worst_above_1MHz = \
+            self._parse_ac_worst('ldo_tb_psrr_minload', idx_10kHz, idx_1MHz)
             
         # Calcul Scores PSRR Min Load
         if self.rew_eng == True:
@@ -404,43 +468,11 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
             self.PSRR_minload_worst_1MHz_score = np.min([(self.PSRR_target_1MHz - self.PSRR_minload_worst_1MHz) / (self.PSRR_minload_worst_1MHz + self.PSRR_target_1MHz), 0])
             self.PSRR_minload_worst_above_1MHz_score = np.min([(self.PSRR_target_above_1MHz - self.PSRR_minload_worst_above_1MHz) / (self.PSRR_minload_worst_above_1MHz + self.PSRR_target_above_1MHz), 0])
 
-        # --- 5. PHASE MARGIN MAX LOAD ---
-        self.phase_margin_maxload = 0 # Default bad value
-        try:
-            self.loop_gain_results_maxload = self.sim_results.ac(file_name='ldo_tb_loop_gain_maxload')
-            if self.loop_gain_results_maxload is not None:
-                self.loop_gain_mag_maxload = 20*np.log10(self.loop_gain_results_maxload[1])
-                self.loop_gain_phase_maxload = self.loop_gain_results_maxload[2]
-                if self.loop_gain_mag_maxload[0] >= 0:
-                    try:
-                        idx = [i for i,j in enumerate(self.loop_gain_mag_maxload[:-1] * self.loop_gain_mag_maxload[1:]) if j<0][0]+1 
-                        pm = np.min(self.loop_gain_phase_maxload[:idx]) + 180
-                    except:
-                        idx = len(self.loop_gain_phase_maxload)
-                        pm = np.min(self.loop_gain_phase_maxload[:idx]) + 180
-                    if 0 <= pm <= 180:
-                        self.phase_margin_maxload = pm
-        except Exception:
-            pass # Keep 0
+        # --- 5. PHASE MARGIN MAX LOAD (pire cas TT+SS+FF) ---
+        self.phase_margin_maxload = self._parse_pm_worst('ldo_tb_loop_gain_maxload')
 
-        # --- 6. PHASE MARGIN MIN LOAD ---
-        self.phase_margin_minload = 0 # Default bad value
-        try:
-            self.loop_gain_results_minload = self.sim_results.ac(file_name='ldo_tb_loop_gain_minload')
-            if self.loop_gain_results_minload is not None:
-                self.loop_gain_mag_minload = 20*np.log10(self.loop_gain_results_minload[1])
-                self.loop_gain_phase_minload = self.loop_gain_results_minload[2]
-                if self.loop_gain_mag_minload[0] >= 0:
-                    try:
-                        idx = [i for i,j in enumerate(self.loop_gain_mag_minload[:-1] * self.loop_gain_mag_minload[1:]) if j<0][0]+1 
-                        pm = np.min(self.loop_gain_phase_minload[:idx]) + 180
-                    except:
-                        idx = len(self.loop_gain_phase_minload)
-                        pm = np.min(self.loop_gain_phase_minload[:idx]) + 180
-                    if 0 <= pm <= 180:
-                        self.phase_margin_minload = pm
-        except Exception:
-            pass # Keep 0
+        # --- 6. PHASE MARGIN MIN LOAD (pire cas TT+SS+FF) ---
+        self.phase_margin_minload = self._parse_pm_worst('ldo_tb_loop_gain_minload')
 
         # Score Phase Margin
         if self.rew_eng == True:
@@ -469,7 +501,8 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
         self.reward = self.PSRR_maxload_worst_10kHz_score + self.PSRR_maxload_worst_1MHz_score + self.PSRR_maxload_worst_above_1MHz_score + \
             self.PSRR_minload_worst_10kHz_score +  self.PSRR_minload_worst_1MHz_score + self.PSRR_minload_worst_above_1MHz_score + \
                 self.phase_margin_minload_score + self.phase_margin_maxload_score + \
-                self.Iq_score + self.load_reg_score
+                self.Iq_score + self.load_reg_score + \
+                self.Ts_score + self.line_reg_minload_score + self.line_reg_maxload_score
                 
         if self.reward >= 0:
             self.reward = self.reward + self.CL_area_score + 10
@@ -477,6 +510,8 @@ class LDOEnv(gym.Env, CktGraph, DeviceParams):
         return {
                 'Drop-out voltage (mV)': self.Vdrop*1e3,
                 'Load regulation (mV)': self.Vload_reg_delta*1e3,
+                'Settling time (µs)': self.Ts*1e6,
+                'Line regulation (mV)': self.Vline_reg_minload_delta*1e3,
                 'PSRR worst maxload (dB) < 10kHz': 20*np.log10(self.PSRR_maxload_worst_10kHz),
                 'PSRR worst maxload (dB) < 1MHz': 20*np.log10(self.PSRR_maxload_worst_1MHz),
                 'PSRR worst maxload (dB) > 1MHz': 20*np.log10(self.PSRR_maxload_worst_above_1MHz),

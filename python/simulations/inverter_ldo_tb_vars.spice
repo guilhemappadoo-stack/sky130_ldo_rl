@@ -1,0 +1,92 @@
+** Parameters for inverter_ldo_tb.spice
+** Adapt from 65nm (paper) to SKY130 130nm
+** All W and L in micrometers (um)
+** Blocs verifies: OTA (ota_tb), inv_amplifier (inv_amp_tb),
+**                 inv_bias (inv_bias_tb), cc_charge_pump (cccp_tb)
+
+**** SUPPLY / REFERENCE ****
+.param Vdd=1.8
+.param Vref=0.8
+
+**** LOAD CURRENT PULSE ****
+.param IL_lo=1m
+.param IL_hi=100m
+.param IL_dc=10m
+.param Tstart=1u
+.param Tedge=20n
+.param Thalf=500n
+.param Tperiod=1u
+
+**** CLOCK (charge pump) ****
+** Tclk=1n => f=1GHz => Rout=1/(1GHz*2pF)=500Ohm (theor) => tau_Vcp plus rapide
+** Tclk/2 vs 500MHz: ripple/2 ET Rout/2 => double avantage
+.param Tclk=1n
+.param Trise=100p
+
+**** BIAIS (MB1 + miroir OTA) ****
+** MB1: W=2, L=0.5 => Vbias~0.76V avec Ibias=10uA (verifie ota_tb)
+.param Ibias=10u
+.param W_MB1=2  L_MB1=0.5
+
+**** OTA 5T - NMOS PAIRE DIFFERENTIELLE (verifie ota_tb.spice) ****
+** M1/M2: NMOS diff pair, L=1um pour ro grand (gain eleve)
+** M3/M4: PMOS active load, W=2*W_M1 pour compenser un/up~2
+** M5: queue NMOS, meme W/L que MB1 pour miroir 1:1 => Itail=Ibias=10uA
+.param W_M1=2  L_M1=1
+.param W_M2=2  L_M2=1
+.param W_M3=4  L_M3=1
+.param W_M4=4  L_M4=1
+.param W_M5=2  L_M5=0.5
+
+**** BIAIS SUPPLY-INSENSITIVE (verifie inv_bias_tb.spice) ****
+** MP_ref/MP2: PMOS miroir, W=2, L=1 => Vp_bias~0.45V
+** MN_ref: NMOS miroir de Ibias, W=2, L=0.5 => sinks ~10uA
+** MN9: diode NMOS haute, W=24 (large pour compenser body effect)
+** MN10: diode NMOS basse, W=10
+** => Vinv_sup = 2*Vgs_nmos ~ 1.33V (verifie)
+.param W_MP=2   L_MP=1
+.param W_MN=2   L_MN=0.5
+.param W_MN9=24
+.param W_MN10=10
+
+**** AMPLIFICATEUR INVERSEUR (verifie inv_amp_tb.spice) ****
+** W_MI1=2*W_MI2 pour compenser un/up~2, L=0.15um (min SKY130)
+** Vsup~1.33V, Vswitch~0.56V
+.param W_MI1=6  L_MI1=0.15
+.param W_MI2=3  L_MI2=0.15
+
+**** CIRCUIT DE RENFORCEMENT TRANSITOIRE ****
+.param W_M11=2  L_M11=0.5
+.param W_M12=4  L_M12=0.5
+.param W_M13=4  L_M13=0.15
+.param W_M14=2  L_M14=0.15
+.param W_M15=2  L_M15=0.15
+.param W_M16=2  L_M16=100   ** DISABLED (test: fast loop hors circuit, W/L=0.02 vs 13.3)
+.param W_M17=1  L_M17=0.5
+
+**** CROSS-COUPLED CHARGE PUMP (verifie cccp_tb.spice) ****
+** C_CCP=2pF >> Cgate=840fF => bon boost => Vcp_ss~2.5V (verifie)
+** MCP: I/O pfet_g5v0d10v5, W=20, L=0.5, bulk=drain (anti-diode)
+** W=20 (5x vs W=4): Rds_on /5 => Rout_CC-CP /5 => tau_Vcp ~21ns (vs 104ns)
+** => Vcp atteint 2.7V en ~15ns apres load step => Vout_drop minimal
+.param W_MCP=20  L_MCP=0.5
+.param C_CCP=2p
+
+**** PASS DEVICE (NMOS I/O, tolerant 5V) ****
+** Calcul: 100mA en triode (Vds=1V, Vgs=1.7V, Vth=0.65V, unCox=100uA/V2):
+**   Id = unCox*(W/L)*[(Vgs-Vth)*Vds - Vds^2/2] = 100e-6*(W/0.5)*0.55 = 100mA -> W=909um
+** W=10, M=90 => W_total=900um, W/L=1800
+.param W_pass=10  L_pass=0.5  nf_pass=1  M_pass=90
+
+**** DIVISEUR RESISTIF DE FEEDBACK ****
+** Topologie: Vout -> R1 -> Vfb -> R2 -> GND
+** Vfb = Vout * R2/(R1+R2) ; Vout_reg = Vref*(1 + R1/R2)
+** R1=min (~2kOhm), R2=large (~286kOhm) => Vout_reg = 0.8*(1+0.007) ~ 0.806V
+.param L_R1=0.35  M_R1=1
+.param L_R2=50    M_R2=1
+
+**** CONDENSATEURS DE COMPENSATION ****
+.param W_C1=5  L_C1=5  M_C1=2
+.param W_C2=5  L_C2=5  M_C2=4
+.param W_C3=3  L_C3=3  M_C3=2
+.param W_C4=10 L_C4=10 M_C4=5

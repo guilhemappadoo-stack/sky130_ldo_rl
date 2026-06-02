@@ -179,6 +179,7 @@ class GraphLDO:
         self.Vload_reg_delta_target = self.Vreg * 0.02 # load regulartion variation is at most 2% of Vreg when it is switched from ILmin to ILmax
         self.Iq_target = 200e-6 #200uA quiescent current maximum
         self.Vline_reg_delta_target =  self.Vreg * 0.02  # line reg voltage to be around at most 2% of Vreg when it is at both ILmin and ILmax
+        self.Ts_target = 5e-6  # settling time < 5µs after load step
 
         """If you want to apply the reward engineering"""
         self.rew_eng = True
@@ -378,7 +379,8 @@ class GraphLDOFoldedCascode:
         self.Vload_reg_delta_target = self.Vreg * 0.02 # load regulartion variation is at most 2% of Vreg when it is switched from ILmin to ILmax
         self.Iq_target = 400e-6 #400uA quiescent current maximum
         self.Vline_reg_delta_target =  self.Vreg * 0.02  # line reg voltage to be around at most 2% of Vreg when it is at both ILmin and ILmax
-        
+        self.Ts_target = 5e-6  # settling time < 5µs after load step
+
         """If you want to apply the reward engineering"""
         self.rew_eng = True
         
