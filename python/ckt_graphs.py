@@ -184,6 +184,79 @@ class GraphLDO:
         """If you want to apply the reward engineering"""
         self.rew_eng = True
 
+
+class GraphInverterLDO:
+    """
+    Graph description for the Inverter-based Capless LDO (IST Lisboa 2025).
+
+    Architecture: OTA → Inverter → Transient Enh → CC-CP → NMOS pass device
+    No PSRR/loop-gain analysis — reward is based on transient specs.
+
+    State: flat vector of 8 normalized performance metrics (num_nodes=1).
+    Action: 8 sizing parameters.
+
+    Specs (from paper):
+      Vin=1.8V, Vout=0.806V, IL=1-100mA
+      Undershoot > 0.64V (80% Vout)
+      Overshoot < 0.967V (120% Vout)
+      Recovery ts < 500ns
+      Load reg < 20mV / 99mA
+      Line reg < 10mV / 0.2V
+      Iq < 1mA
+    """
+
+    def __init__(self):
+        self.device = torch.device("cpu")
+
+        # Flat state: 8 performance metrics as a single "node"
+        self.num_nodes = 1
+        self.num_node_features = 8
+        self.obs_shape = (self.num_nodes, self.num_node_features)
+
+        # Minimal graph (single node, self-loop for MLP compatibility)
+        self.edge_index = torch.tensor([[0], [0]], dtype=torch.long).to(self.device)
+        self.num_relations = 1
+
+        # Action space: key sizing parameters (W_M1, L_M1, W_M3, L_M3,
+        #               M_pass, W_M15, W_Mdirect, W_MCP)
+        self.action_space_low = np.array([
+            1.0,   # W_M1: OTA diff pair width (µm)
+            0.5,   # L_M1: OTA diff pair length (µm)
+            2.0,   # W_M3: OTA load width (µm)
+            0.5,   # L_M3: OTA load length (µm)
+            90,    # M_pass: pass device multiplicity
+            1.0,   # W_M15: fast loop NMOS (µm)
+            1.0,   # W_Mdirect: OTA→Vcp direct NMOS (µm)
+            10.0,  # W_MCP: CC-CP switch width (µm)
+        ])
+        self.action_space_high = np.array([
+            20.0,  # W_M1
+            2.0,   # L_M1
+            40.0,  # W_M3
+            2.0,   # L_M3
+            360,   # M_pass
+            10.0,  # W_M15
+            20.0,  # W_Mdirect
+            40.0,  # W_MCP
+        ])
+
+        self.action_dim = len(self.action_space_low)
+        self.action_shape = (self.action_dim,)
+
+        # Performance targets
+        self.Vref = 0.806        # regulated output voltage (V)
+        self.Vout_target = 0.806
+        self.Vout_reg_err_target = 0.02   # max 2% regulation error (±16mV)
+        self.Vout_min_target = 0.64       # undershoot floor (V)
+        self.Vout_max_target = 0.967      # overshoot ceiling (V)
+        self.ts_target = 500e-9           # recovery time (s)
+        self.load_reg_target = 20e-3      # load regulation (V)
+        self.line_reg_target = 10e-3      # line regulation (V)
+        self.Iq_target = 1e-3             # quiescent current (A)
+
+        self.rew_eng = False
+
+
 class GraphLDOFoldedCascode:
     # here is the description for the two-stage op-amp
     """

@@ -60,8 +60,9 @@
 .param W_M12=4  L_M12=0.5
 .param W_M13=4  L_M13=0.15
 .param W_M14=2  L_M14=0.15
-.param W_M15=2  L_M15=0.15
-.param W_M16=2  L_M16=100   ** DISABLED (test: fast loop hors circuit, W/L=0.02 vs 13.3)
+** FIX: source=GND + W=4 => feedback direct negatif, equilibre DC Vout~0.82V (vs 1.001V avant)
+.param W_M15=4  L_M15=0.15
+.param W_M16=1  L_M16=0.5  ** fast loop: W/L=2, minimal pour eviter saturation CC-CP (Rout_CCCP~1.5kOhm)
 .param W_M17=1  L_M17=0.5
 
 **** CROSS-COUPLED CHARGE PUMP (verifie cccp_tb.spice) ****
@@ -75,8 +76,9 @@
 **** PASS DEVICE (NMOS I/O, tolerant 5V) ****
 ** Calcul: 100mA en triode (Vds=1V, Vgs=1.7V, Vth=0.65V, unCox=100uA/V2):
 **   Id = unCox*(W/L)*[(Vgs-Vth)*Vds - Vds^2/2] = 100e-6*(W/0.5)*0.55 = 100mA -> W=909um
-** W=10, M=90 => W_total=900um, W/L=1800
-.param W_pass=10  L_pass=0.5  nf_pass=1  M_pass=90
+** W=10, M=270 => W_total=2700um, W/L=5400
+** M=270 (vs 90): Vcp_100mA=2.375V vs 2.889V => ΔVcp/2 => undershoot reduit
+.param W_pass=10  L_pass=0.5  nf_pass=1  M_pass=270
 
 **** DIVISEUR RESISTIF DE FEEDBACK ****
 ** Topologie: Vout -> R1 -> Vfb -> R2 -> GND
@@ -84,6 +86,13 @@
 ** R1=min (~2kOhm), R2=large (~286kOhm) => Vout_reg = 0.8*(1+0.007) ~ 0.806V
 .param L_R1=0.35  M_R1=1
 .param L_R2=50    M_R2=1
+
+**** BOUCLE OTA DIRECTE SUR VCP ****
+** XMdirect: NMOS gate=Vota, drain=Vcp, source=GND
+** Restaure le controle DC de l'OTA sur Vcp (chemin casse depuis M15 source=GND)
+** Vota high quand Vfb>Vref => drain Vcp => Vout baisse (feedback negatif)
+** W=5 => offset 1mA: 0.883V->0.827V, load_reg=14mV, line_reg=2mV
+.param W_Mdirect=5  L_Mdirect=0.5
 
 **** CONDENSATEURS DE COMPENSATION ****
 .param W_C1=5  L_C1=5  M_C1=2

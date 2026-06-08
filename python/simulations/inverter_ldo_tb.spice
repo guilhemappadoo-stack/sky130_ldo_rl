@@ -37,13 +37,23 @@ xinverter_ldo Vdd Vout Vref clk clkb GND inverter_ldo
 .include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice
 .include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt/specialized_cells.spice
 
-**** CONDITIONS INITIALES (aide convergence DC OP boucle fermee) ****
-* Vout ~ Vref = 0.8V (cible regulateur)
-* Vcp ~ 1.86V (sortie charge pump en regime etabli IL=1mA)
-* Vota_ss ~ 0.655V (W_Mn=400um => Id=356uA a Vota=0.655V, proche de Vth=0.5V)
-* Cfe=20pF: DeltaVota/DeltaVout = 20/(20+0.1+3.44) = 0.847
-* => Mn_ctrl coupe quand Vout chute de 183mV (apres ~31ns)
-.ic v(Vout)=0.8 v(xinverter_ldo.Vcp1)=2.5 v(xinverter_ldo.Vcp)=3.5 v(xinverter_ldo.Vota)=0.655
+**** CONDITIONS INITIALES (demarrage froid coherent avec clk=0/clkb=Vdd a t=0) ****
+* Convention: meme IC que cccp_tb.spice (cold start verifie)
+*   clk=0 => Vpump1=0 (CCCP1 decharge, sera booste a Vdd quand clk monte)
+*   clkb=Vdd => Vpump2=Vdd (CCCP2 decharge, tombera a 0 quand clkb tombe)
+* Vout=0 => demarrage froid, Vcp monte en ~5 cycles de 1GHz
+* Vinv_sup: se stabilise rapidement (bias circuit pre-charge)
+* Vota/Vamp: OTA sans entree valide (Vfb=0<Vref) => Vota=0, Vamp=Vinv_sup (inverseur sature haut)
+.ic v(Vout)=0
++ v(xinverter_ldo.Vcp1)=0
++ v(xinverter_ldo.Vcp)=0
++ v(xinverter_ldo.Vinv_sup)=1.33
++ v(xinverter_ldo.Vota)=0
++ v(xinverter_ldo.Vamp)=1.33
++ v(xinverter_ldo.xcc_cp.Vpump1)=0
++ v(xinverter_ldo.xcc_cp.Vpump2)=1.8
++ v(xinverter_ldo.xcc_cp2.Vpump1)=0
++ v(xinverter_ldo.xcc_cp2.Vpump2)=0
 
 **** CONTROL ****
 .control
@@ -67,53 +77,61 @@ set units=degrees
 .subckt inverter_ldo Vdd Vout Vref clk clkb GND
 
 * Internal nodes:
-*   Vota   : OTA output -> gate de Mn_ctrl (pull-down Vcp)
-*   Vfb    : Feedback voltage (from resistive divider on Vout)
-*   Vbias  : Bias voltage for OTA current sources
-*   Vcp    : Charge pump output (gate drive of pass device MP)
-*   Vcp1   : Sortie 1er etage CC-CP (~2.5V)
+*   Vbias     : OTA + bias mirrors gate voltage (~0.76V)
+*   Vfb       : Feedback voltage from resistive divider
+*   Vota      : OTA output -> input de l'inverseur (boucle lente)
+*   Vinv_sup  : Supply supply-insensitif de l'inverseur (~1.33V)
+*   Vamp      : Sortie de l'inverseur -> entree transient_enh
+*   Vcp1      : Sortie 1er etage CC-CP (~2.5V)
+*   Vcp       : Sortie 2e etage CC-CP -> grille pass device (~3.8V oc)
+* Signal path (papier): Vfb -> OTA -> Vota -> inv_amplifier -> Vamp
+*                       -> transient_enh -> Vcp -> CC-CP -> XMP -> Vout
 
 * ---- Bias current generator ----
 xbias Vdd Vbias GND bias_gen
 
 * ---- Feedback resistive divider ----
-* Topology: Vout -> R1 -> Vfb -> R2 -> GND
-* Vfb = Vout * R2/(R1+R2) = Vref when Vout = Vout_target
-* With Vref=0.8V and Vout_target=0.8V: Vout_reg = Vref*(1+R1/R2)
-* R1=min (L_R1=0.35um, ~2kOhm), R2=large (L_R2=50um, ~286kOhm) => R1/R2~0.007 => Vout~0.806V
+* Vfb = Vout * R2/(R1+R2) ; Vout_reg = Vref*(1+R1/R2)
+* R1~2kOhm, R2~286kOhm => Vout_reg ~ 0.806V
 xR1 Vout Vfb GND sky130_fd_pr__res_high_po_0p35 L=L_R1 mult=M_R1 m=M_R1
 xR2 Vfb GND GND sky130_fd_pr__res_high_po_0p35 L=L_R2 mult=M_R2 m=M_R2
 
 * ---- OTA (5T: NMOS diff pair + PMOS active load + NMOS tail) ----
+* Vinp=Vfb (non-inv), Vinm=Vref (inv): Vota monte quand Vfb > Vref
 xota Vdd Vfb Vref Vbias Vota GND ota_cm
-* Ccomp: pole dominant sur Vota (stabilite boucle) - separe pôle OTA du pole Vcp
-* 100fF => tau~10ns (Rout_OTA~100kOhm), reponse rapide pour transitoire
+* Ccomp: pole dominant sur Vota pour stabilite boucle lente
 Ccomp Vota GND 100f
 
-* ---- Feedforward transitoire: Cfe (Vout -> Vota) ----
-* Principe: Vout chute soudaine -> Cfe couple delta_Vout sur Vota (aucun chemin DC)
-*           -> Vota chute -> Mn_ctrl se coupe vite -> Vcp monte -> Vgs_pass monte -> Vout remonte
-* Cfe=20pF, Cgs_Mn=3.44pF: couplage = 20/(20+0.1+3.44) = 0.847
-* Vota_ss ~ 0.655V (proche Vth=0.5V pour coupure rapide Mn_ctrl)
-* => DeltaVout_cutoff = (0.655-0.5)/0.847 = 183mV => Vout_cutoff = 0.832-0.183 = 0.649V > 0.64V ✓
-*
-* LIMITATION CONNUE: oscillation à ~1MHz sous charge DC 100mA (limitcycle Cfe+Mn_ctrl+CC-CP)
-* => Impact nul sur les specs transient (vout_min à t=1.02us, dans la 1ère periode 20ns)
-* => Simulation de caracterisation utilise Thalf=500ns (vout_min valide dans ce contexte)
-Cfe Vout Vota 20p
+* ---- Supply-insensitive biasing pour l'inverseur ----
+* Genere Vinv_sup = 2*Vgs_nmos ~ 1.33V independamment de Vdd (verifie inv_bias_tb.spice)
+* MB7+MB8 (PMOS miroir) + MN9+MN10 (2 NMOS diodes) => tension fixe sur Vsup inverseur
+xinv_bias Vdd Vbias Vinv_sup GND inv_bias_circuit
 
-* ---- Mn_ctrl : pull-down direct sur Vcp, gate=Vota (boucle lente OTA) ----
-* W=400um (W=4, m=100) => gm=4.6mA/V => vite coupe par Cfe quand Vout chute
-XMn_ctrl Vcp Vota GND GND sky130_fd_pr__nfet_01v8 L=1 W=4 nf=1 m=100
-+ ad='4*0.29' as='4*0.29' pd='2*(4+0.29)' ps='2*(4+0.29)'
-+ nrd='0.29/4' nrs='0.29/4' sa=0 sb=0 sd=0 mult=100
-* Cstab: amortissement sur Vcp - tau_Vcp = Rcp*Cstab = 5kOhm*1pF = 5ns (fast rise)
-Cstab Vcp GND 1p
+* ---- Inverseur 2e etage de gain ----
+* MI1 (PMOS W=6/L=0.15) + MI2 (NMOS W=3/L=0.15) alimente par Vinv_sup
+* Vswitch ~ 0.56V (verifie inv_amp_tb.spice), Av ~ -10 (gain modere SKY130 130nm)
+* OTA positionne Vota ~ Vswitch pour maintenir l'inverseur en region de transition
+xinv_amp Vinv_sup Vota Vamp GND inv_amplifier
+
+* ---- Circuit de renforcement transitoire (fast loop) ----
+* Remplace l'ancien chemin simplifie Cfe + Mn_ctrl
+* M12 (PMOS level-shifter) + M13-M17 + C3 + C4 (verifie section 2.2 du papier)
+* Vamp -> transient_enh -> controle Vcp (grille pass device)
+* Fast loop: Vout chute -> M17 source monte -> M16 se coupe -> Vcp monte -> Vout remonte
+* Slow loop: OTA -> inverseur -> M12 -> M15 -> limite la montee de Vcp
+xtrans_enh Vdd Vout Vamp Vinv_sup Vbias Vcp GND transient_enh
+
+* ---- Boucle OTA directe sur Vcp (restaure le controle DC de l'OTA) ----
+* Vota monte quand Vfb > Vref (Vout trop haut) -> XMdirect draine plus de Vcp
+* -> Vcp baisse -> Vgs_pass baisse -> courant baisse -> Vout baisse (feedback negatif)
+* W=0.5 L=0.5 => petit courant supplementaire, ne perturbe pas la boucle rapide
+XMdirect Vcp Vota GND GND sky130_fd_pr__nfet_01v8 L=L_Mdirect W=W_Mdirect nf=1
++ ad='W_Mdirect*0.29' as='W_Mdirect*0.29' pd='2*(W_Mdirect+0.29)' ps='2*(W_Mdirect+0.29)'
++ nrd='0.29/W_Mdirect' nrs='0.29/W_Mdirect' sa=0 sb=0 sd=0 mult=1 m=1
 
 * ---- CC-CP 2 etages cascades ----
-* Stage 1: Vdd(1.8V) -> Vcp1 ~2.5V (verife cccp_tb.spice)
-* Stage 2: Vcp1(2.5V) -> Vcp  ~3.8V (Vcp_oc = 2*Vcp1 - 2*|Vtp| ~3.8V)
-* -> Pour 100mA a Vout=0.8V: besoin Vcp=2.506V << 3.8V  ✓ (1-etage: 2.5V ~= 2.506V, trop juste!)
+* Stage 1: Vdd(1.8V) -> Vcp1 ~2.5V
+* Stage 2: Vcp1(2.5V) -> Vcp ~3.8V (oc); en regime: Vcp ajuste par transient_enh
 xcc_cp  Vdd  clk clkb Vcp1 GND cc_charge_pump
 Cstab1 Vcp1 GND 1p
 xcc_cp2 Vcp1 clk clkb Vcp  GND cc_charge_pump
@@ -292,8 +310,10 @@ XM14 Vn12d Vn17s GND GND sky130_fd_pr__nfet_01v8 L=L_M14 W=W_M14 nf=1
 + ad='W_M14*0.29' as='W_M14*0.29' pd='2*(W_M14+0.29)' ps='2*(W_M14+0.29)'
 + nrd='0.29/W_M14' nrs='0.29/W_M14' sa=0 sb=0 sd=0 mult=1 m=1
 
-* M15: NMOS clamp (gate=Vout), protects node Vn12d from exceeding Vout-Vth
-XM15 Vcp Vout Vn12d GND sky130_fd_pr__nfet_01v8 L=L_M15 W=W_M15 nf=1
+* M15: NMOS drain de Vcp, gate=Vout, source=GND
+* FIX: source=GND (pas Vn12d) => feedback direct negatif: Vout monte -> drain Vcp plus fort -> Vout baisse
+* Elimine la contre-reaction positive de M12 (quand Vamp=0, M12 montait Vn12d -> coupait M15 -> Vcp restait haut)
+XM15 Vcp Vout GND GND sky130_fd_pr__nfet_01v8 L=L_M15 W=W_M15 nf=1
 + ad='W_M15*0.29' as='W_M15*0.29' pd='2*(W_M15+0.29)' ps='2*(W_M15+0.29)'
 + nrd='0.29/W_M15' nrs='0.29/W_M15' sa=0 sb=0 sd=0 mult=1 m=1
 
