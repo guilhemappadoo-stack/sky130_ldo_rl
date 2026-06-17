@@ -1,0 +1,63 @@
+** Current Mirror NMOS simple — SKY130
+** 2 transistors : M1 (référence) + M2 (miroir)
+** On trace Iout en fonction de Vout pour voir la zone de saturation
+
+** ─── PARAMÈTRES ─────────────────────────────────────────────────────────────
+.param Vdd=1.8
+.param Iref=100u
+.param W=1
+.param L=1
+
+** ─── ALIMENTATION ───────────────────────────────────────────────────────────
+Vdd Vdd GND dc Vdd
+
+** ─── COURANT DE RÉFÉRENCE ───────────────────────────────────────────────────
+** Iref fixe le courant dans M1 (branche de référence)
+Iref Vdd Vref_node dc Iref
+
+** ─── M1 : transistor de référence (diode-connected) ────────────────────────
+** Gate et Drain connectés ensemble → fonctionne comme une diode
+** Vgs = Vds → fixe la tension de grille pour M2
+XM1 Vref_node Vref_node GND GND sky130_fd_pr__nfet_01v8
++ W=W L=L nf=1
++ ad='int((nf+1)/2) * W/nf * 0.29' as='int((nf+2)/2) * W/nf * 0.29'
++ pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29/W' nrs='0.29/W' sa=0 sb=0 sd=0 mult=1 m=1
+
+** ─── M2 : transistor miroir ────────────────────────────────────────────────
+** Gate = Gate de M1 → même Vgs → reproduit Iref dans la branche de sortie
+** Vout est balayé par Vsweep pour voir Iout en fonction de Vout
+XM2 Vout Vref_node GND GND sky130_fd_pr__nfet_01v8
++ W=W L=L nf=1
++ ad='int((nf+1)/2) * W/nf * 0.29' as='int((nf+2)/2) * W/nf * 0.29'
++ pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29/W' nrs='0.29/W' sa=0 sb=0 sd=0 mult=1 m=1
+
+** ─── SOURCE DE SWEEP (balaye Vout de 0 à Vdd) ──────────────────────────────
+Vsweep Vout GND dc 0
+
+** ─── PDK ────────────────────────────────────────────────────────────────────
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt/specialized_cells.spice
+
+** ─── SIMULATION ─────────────────────────────────────────────────────────────
+.control
+save all
+set filetype=ascii
+
+* DC sweep : Vout de 0V à Vdd
+dc Vsweep 0 1.8 0.01
+
+* Iout = courant dans Vsweep (signe inversé car convention SPICE)
+plot -i(Vsweep) title "Current Mirror : Iout vs Vout"
+
+wrdata current_mirror_iout -i(Vsweep)
+
+.endc
+
+.GLOBAL GND
+.end

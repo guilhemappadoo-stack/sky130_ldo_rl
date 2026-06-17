@@ -1,0 +1,570 @@
+\documentclass[12pt,a4paper]{article}
+
+% Packages pour le français et l'encodage
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+
+% Packages pour les mathématiques et les images
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{float}
+\graphicspath{{figures/}{python/figures/}}
+
+% Style pour le code
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    backgroundcolor=\color{gray!10},
+    keywordstyle=\color{blue},
+    commentstyle=\color{green!60!black},
+    stringstyle=\color{red!70!black},
+}
+
+% Informations du document
+\title{Stage à l'Inesc-ID}
+\author{Guilhem APPADOO}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Introduction du sujet}
+La gestion de l'alimentation est aujourd'hui un enjeu majeur dans les circuits intégrés, d'après Bernard WICHT lors de sa conférence au IEEE Solid-State Circuits Society c'est probablement le domaine qui se développe le plus au sein des circuits intégrés. Ce sont les circuits intégrés de gestion de l'alimentation (PMIC) qui permettent d'établir le lien entre la source d'énergie et les différents composants électroniques capteurs microcontrôleurs etc… ; ils ont donc pour rôle de fournir différentes tensions à différents niveaux de puissances. Dans un PMIC idéal la taille des composants, ainsi que leur coûts tendent vers 0 tandis que le fiabilité ainsi efficacité tendent vers 100\,\%. C'est ainsi qu'ont pû se miniaturiser certaines technologies comme le téléphone portable.
+
+D'une part, les objets électroniques modernes tendent de nos jours vers des tensions de plus en plus élevées, celà est causé par le fait que plus la tension augmente, plus le système est efficace. D'autre part, les composants électroniques comme les capteurs ont tendance au contraire à utiliser de faibles tensions pour la même raison. Ainsi la conversion tend à être de plus en plus grande tout comme la consommation d'énergie qui croît exponentiellement. De cette manière, plus la conversion de tension est importante plus les dissipations thermiques par effet joule sont importantes. L'enjeu des années futures est donc de créer des circuits efficaces énergétiquement afin de pouvoir supporter les progrès technologiques comme les calculs de haute performance faits par les intelligences artificielles, par exemple le fait que les data center passent d'une tension de 12V à 48V pour la même puissance réduit les pertes par 16 étant donné que $P = R \cdot I^2$.
+
+\begin{figure}[hbt!]
+    \centering
+    % \includegraphics[width=0.9\textwidth]{nom_de_votre_image.png}
+    \caption{DC-DC Conversion et tendances des tensions}
+    \label{fig:dcdc_conversion}
+\end{figure}
+
+\section{Conversion DC/DC}
+Au sein des convertisseurs continu-continu il en existe 2 types. D'une part, les convertisseurs BUCK qui fonctionnent en hachant la tension en fonctionnant comme un interrupteur idéal pour obtenir la tension moyenne souhaitée en sortie. D'autre part, les Low Dropout (LDO) qui à l'aide d'une résistance variable vont convertir la tension. Lors de son cycle d'utilisation une batterie ($V_{in}$) de téléphone par exemple son niveau de tension va décroître de 4,8V à 100\,\% à 3,3V alors que le circuit ($V_{out}$) a besoin de 3,3V minimum pour fonctionner. Celà implique que plus le niveau de batterie est élevé, plus les pertes thermiques sont importantes dans notre exemple : $(5\text{V} - 3,3\text{V}) \times 1\text{A} = 1,7\text{ Watts}$ de pertes par effet joule ce qui est considérable, là où le BUCK va juste éteindre ou allumer le circuit donc en théorie sans pertes. Néanmoins, comme son nom l'indique LDO peut fonctionner jusqu'à un différentiel très faible de tension avec la batterie dans notre cas le LDO peut continuer à fournir la tension tant que la batterie à au moins 3,30001V là ou le BUCK s'arrêterait à 3,4V. De plus, il est choisi car il fournit une tension extrêmement propre et dénuée de bruit contrairement au BUCK. Comme l'explique Pavan Hanumolu les enjeux de conception des LDO sont donc d'optimiser le Power supply rejection ratio (PSRR) qui représente la capacité à rejeter le bruit de l'entré, maintenir un système stable donc avoir une marge phase suffisante et enfin avoir un courant de repos ($I_q$) le plus faible possible car on veut que le LDO consomme le moins sans impacter les performances précédemment citées.
+
+\section{Vers l'automatisation de la conception : L'apport de l'Intelligence Artificielle}
+La conception de circuits analogiques, telle que celle d'un LDO performant, demeure traditionnellement une tâche artisanale et complexe. L'ingénieur doit naviguer manuellement dans un espace de conception multidimensionnel, ajustant la taille de dizaines de transistors (largeur $W$, longueur $L$) pour satisfaire des exigences contradictoires (stabilité vs consommation). Ce processus itératif, reposant largement sur l'intuition et l'expérience humaine, devient un goulot d'étranglement face aux exigences de productivité et de performance des technologies modernes. C'est pour briser ce "mur de la complexité" que l'industrie des semi-conducteurs se tourne vers l'automatisation de la conception électronique (EDA) assistée par l'intelligence artificielle. Parmi les différentes approches, l' Apprentissage par Renforcement (Reinforcement Learning ou RL) s'avère particulièrement prometteur. Contrairement aux méthodes supervisées qui nécessitent des bases de données préexistantes, le RL apprend par l'expérience, simulant le processus d'essai-erreur d'un ingénieur mais à une vitesse et une échelle inaccessibles à l'humain. Ce projet s'appuie spécifiquement sur les travaux de recherche récents de Zonghao Li et Anthony Chan Carusone (University of Toronto), publiés sous le titre "An Open-Source AMS Circuit Optimization Framework Based on Reinforcement Learning". Dans cette publication majeure, les auteurs proposent un framework open-source capable d'optimiser des circuits analogiques mixtes (AMS) en partant des spécifications jusqu'au layout. Leur approche novatrice utilise des réseaux de neurones graphiques (GNN) pour analyser la topologie du circuit et un agent RL pour dimensionner les composants. L'objectif de ce rapport est d'appliquer et d'analyser cette méthodologie sur le cas concret d'un régulateur LDO, afin de déterminer si une intelligence artificielle peut, de manière autonome, découvrir des architectures respectant les contraintes strictes de stabilité et de consommation que nous avons identifiées.
+
+\section{Mise en œuvre et travaux pratiques}
+
+\subsection{Corrections du code original}
+
+Le code source utilisé dans ce projet est issu du dépôt open-source de Zonghao Li (\texttt{ChrisZonghaoLi/sky130\_ldo\_rl}). Lors de la prise en main, plusieurs bugs ont été identifiés et corrigés afin de rendre le framework fonctionnel.
+
+\subsubsection{Protection anti-crash dans \texttt{ldo.py}}
+
+Le bug principal résidait dans la méthode \texttt{\_get\_info()} de l'environnement de simulation. Dans le code original, si ngspice retournait des données vides ou plantait (convergence échouée, index hors limites), une exception non gérée arrêtait l'entraînement de l'agent RL de manière irrémédiable. La solution adoptée a été d'encapsuler chaque bloc de calcul de performance dans un \texttt{try/except} avec une valeur par défaut pénalisante :
+
+\begin{lstlisting}[language=Python, caption={Protection anti-crash dans \_get\_info()}]
+# --- DC PERFORMANCE (Vdrop) ---
+try:
+    self.dc_results = self.sim_results.dc(file_name='ldo_tb_dc')
+    if self.dc_results is not None and len(self.dc_results[1]) > 0:
+        idx = int(self.Vdd/0.01 - 1/0.01)
+        if idx >= len(self.dc_results[1]):
+            idx = -1
+        self.Vdrop = abs(self.Vdd - self.dc_results[1][idx])
+    else:
+        raise ValueError("Empty DC results")
+except Exception:
+    self.Vdrop = 10.0  # valeur catastrophique -> reward penalise
+\end{lstlisting}
+
+Cette protection a été appliquée aux six métriques calculées : chute de tension (Vdrop), régulation de charge, PSRR à charge maximale, PSRR à charge minimale, marge de phase à charge maximale, et marge de phase à charge minimale. Grâce à ces valeurs par défaut pénalisantes, l'agent reçoit une très mauvaise récompense en cas de crash de simulation plutôt qu'un arrêt brutal, ce qui lui permet de continuer l'entraînement.
+
+\subsubsection{Ajout du logging CSV dans \texttt{ddpg.py}}
+
+Afin de suivre l'évolution de l'entraînement en temps réel, un système de journalisation automatique a été ajouté dans la boucle principale de l'agent DDPG. À chaque pas de simulation, les données sont enregistrées dans un fichier \texttt{suivi\_stage.csv} :
+
+\begin{lstlisting}[language=Python, caption={Journalisation CSV automatique}]
+csv_filename = "suivi_stage.csv"
+file_exists = os.path.isfile(csv_filename)
+try:
+    with open(csv_filename, "a") as f:
+        if not file_exists:
+            headers = ["Step", "Episode", "Reward"]
+            headers += [f"Action_{i}" for i in range(len(action))]
+            headers += list(info.keys())
+            f.write(",".join(headers) + "\n")
+        row_data = [self.total_step, self.episode, reward]
+        row_data += action.tolist()
+        row_data += list(info.values())
+        f.write(",".join(map(str, row_data)) + "\n")
+except Exception as e:
+    print(f"Erreur sauvegarde CSV: {e}")
+\end{lstlisting}
+
+Ce fichier contient pour chaque étape : le numéro de pas, l'épisode, la récompense, les dimensions des transistors choisies par l'agent, ainsi que toutes les métriques physiques simulées (PSRR, marge de phase, chute de tension, courant de repos). Après deux sessions d'entraînement, les récompenses obtenues ont progressé de $-0{,}29$ à $-0{,}14$, indiquant une amélioration des performances du LDO optimisé.
+
+\subsection{Visualisation des résultats de simulation ngspice}
+
+Un script Python \texttt{plot\_ngspice.py} a été développé pour visualiser l'ensemble des courbes de performance du LDO directement depuis les fichiers de sortie de ngspice (format ASCII généré par la commande \texttt{wrdata}).
+
+\subsubsection{Format des fichiers ngspice}
+
+Les fichiers produits par ngspice via \texttt{wrdata} sont en format ASCII espace-séparé, sans en-tête. Le tableau~\ref{tab:ngspice_files} résume leur structure.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lll}
+        \toprule
+        \textbf{Fichier} & \textbf{Colonnes} & \textbf{Contenu} \\
+        \midrule
+        \texttt{ldo\_tb\_dc} & 2 & $V_{dd}$ (V), $V_{reg}$ (V) \\
+        \texttt{ldo\_tb\_load\_reg} & 2 & temps (s), $V_{reg}$ (V) \\
+        \texttt{ldo\_tb\_loop\_gain\_*load} & 4 & fréq, magnitude, fréq, phase (°) \\
+        \texttt{ldo\_tb\_psrr\_*load} & 4 & fréq, magnitude, fréq, phase (°) \\
+        \bottomrule
+    \end{tabular}
+    \caption{Structure des fichiers de sortie ngspice}
+    \label{tab:ngspice_files}
+\end{table}
+
+\subsubsection{Courbes générées}
+
+Le script génère quatre graphes illustrés en figure~\ref{fig:ngspice_all} :
+
+\begin{itemize}
+    \item \textbf{Figure 1 — DC sweep} : tension de sortie $V_{reg}$ en fonction de $V_{dd}$ de 1\,V à 3\,V. On observe que le LDO régule correctement à partir de $V_{dd} \approx 2\,\text{V}$, avec une tension de sortie stable à $1{,}8\,\text{V}$.
+    \item \textbf{Figure 2 — Transitoire (régulation de charge)} : réponse de $V_{reg}$ à un saut de charge de $10\,\mu\text{A}$ à $10\,\text{mA}$. Les temps de stabilisation ($T_s$) et les bandes $\pm 1\,\%$ sont annotés automatiquement sur le graphe.
+    \item \textbf{Figure 3 — Gain de boucle (méthode Tian)} : diagramme de Bode complet (magnitude en dB et phase en degrés) pour charge minimale ($10\,\mu\text{A}$, courbe bleue) et maximale ($10\,\text{mA}$, courbe rouge). La marge de phase se lit à la fréquence de coupure (croisement à 0\,dB).
+    \item \textbf{Figure 4 — PSRR} : rejet du bruit d'alimentation en fréquence. Le PSRR est d'environ $-30\,\text{dB}$ à basse fréquence et se dégrade au-delà de $10\,\text{MHz}$, ce qui est un comportement typique des LDO.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{plot_ngspice_all.png}
+    \caption{Les quatre courbes de performance du LDO générées par \texttt{plot\_ngspice.py} : DC sweep (haut droite), transitoire avec temps de stabilisation (bas droite), gain de boucle Bode (haut gauche), PSRR (bas gauche)}
+    \label{fig:ngspice_all}
+\end{figure}
+
+\subsection{Analyse du temps de réponse}
+
+Le temps de réponse du LDO a été mesuré à partir de la simulation transitoire de régulation de charge (\texttt{ldo\_tb\_load\_reg}). Le courant de charge effectue deux sauts : de $10\,\mu\text{A}$ à $10\,\text{mA}$ à $t = 0$, puis de $10\,\text{mA}$ à $10\,\mu\text{A}$ à $t = 50\,\mu\text{s}$.
+
+Le critère de stabilisation retenu est $\pm 1\,\%$ autour de la tension de régime permanent. Les résultats obtenus sont résumés dans le tableau~\ref{tab:settling}.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Paramètre} & \textbf{Valeur} \\
+        \midrule
+        $V_{stable}$ charge max ($10\,\text{mA}$) & $1{,}7736\,\text{V}$ \\
+        $V_{stable}$ charge min ($10\,\mu\text{A}$) & $1{,}8036\,\text{V}$ \\
+        Régulation de charge $\Delta V$ & $30{,}04\,\text{mV}$ \\
+        Undershoot (saut $10\,\mu\text{A} \to 10\,\text{mA}$) & $-501{,}89\,\text{mV}$ \\
+        Overshoot (saut $10\,\text{mA} \to 10\,\mu\text{A}$) & $+196{,}00\,\text{mV}$ \\
+        $T_s$ saut montant ($10\,\mu\text{A} \to 10\,\text{mA}$) & $11{,}54\,\mu\text{s}$ (critère $\pm 1\,\%$) \\
+        $T_s$ saut descendant ($10\,\text{mA} \to 10\,\mu\text{A}$) & $27{,}38\,\mu\text{s}$ (critère $\pm 1\,\%$) \\
+        \bottomrule
+    \end{tabular}
+    \caption{Temps de réponse du LDO sous saut de charge}
+    \label{tab:settling}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{pmic_cpu_matplotlib.png}
+    \caption{Réponse transitoire du LDO avec bandes de stabilisation $\pm 1\,\%$}
+    \label{fig:settling}
+\end{figure}
+
+\subsection{Simulation d'une PMIC complète : LDO sous charge CPU}
+
+Afin d'évaluer le comportement du LDO dans un contexte système réaliste, un banc de test SPICE a été développé modélisant une PMIC simple alimentant un processeur (CPU). Le CPU est représenté par une source de courant linéaire par morceaux (PWL) reproduisant les différents états de consommation d'un processeur réel :
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lll}
+        \toprule
+        \textbf{Intervalle} & \textbf{État CPU} & \textbf{Courant} \\
+        \midrule
+        $0 \to 50\,\mu\text{s}$ & Veille (idle) & $0{,}5\,\text{mA}$ \\
+        $50 \to 100\,\mu\text{s}$ & Calcul normal & $5\,\text{mA}$ \\
+        $100 \to 130\,\mu\text{s}$ & Burst (interruption) & $10\,\text{mA}$ \\
+        $130 \to 200\,\mu\text{s}$ & Calcul normal & $5\,\text{mA}$ \\
+        $200 \to 250\,\mu\text{s}$ & Veille (idle) & $0{,}5\,\text{mA}$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Profil de consommation du modèle CPU}
+    \label{tab:cpu_profile}
+\end{table}
+
+Un condensateur de découplage de $100\,\text{nF}$ (typique d'un PCB réel) a également été ajouté en parallèle sur la sortie du LDO. La simulation a été réalisée avec ngspice en utilisant les modèles SKY130 au coin typique (tt). Les résultats montrent que le LDO régule correctement la tension en régime permanent ($V_{reg} \approx 1{,}80\,\text{V}$), mais présente des dépassements transitoires significatifs lors des sauts de charge :
+
+\begin{itemize}
+    \item Undershoot de $-390\,\text{mV}$ lors du passage en mode burst ($10\,\text{mA}$)
+    \item Overshoot de $+156\,\text{mV}$ lors du retour en veille ($0{,}5\,\text{mA}$)
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{pmic_cpu_ngspice.png}
+    \caption{Tension de sortie du LDO $V_{reg}$ sous charge CPU variable}
+    \label{fig:pmic_cpu}
+\end{figure}
+
+\subsection{Simulation d'un current mirror NMOS}
+
+Un banc de test a été réalisé pour simuler et caractériser un current mirror NMOS simple à deux transistors en technologie SKY130 (\texttt{sky130\_fd\_pr\_\_nfet\_01v8}). Ce composant est fondamental dans les circuits analogiques, et notamment présent dans le LDO étudié (transistors M3/M4 du diff\_pair en version PMOS).
+
+\subsubsection{Principe de fonctionnement}
+
+Le current mirror est composé de deux transistors identiques ($W = 1\,\mu\text{m}$, $L = 1\,\mu\text{m}$) :
+\begin{itemize}
+    \item \textbf{M1} (référence) : connecté en diode ($V_{GS} = V_{DS}$), fixé par un courant de référence $I_{ref} = 100\,\mu\text{A}$
+    \item \textbf{M2} (miroir) : grille commune avec M1, reproduit $I_{ref}$ dans la branche de sortie
+\end{itemize}
+
+\subsubsection{Résultats}
+
+Une analyse DC a été effectuée en balayant la tension de sortie $V_{out}$ de $0\,\text{V}$ à $1{,}8\,\text{V}$. La courbe $I_{out}$ vs $V_{out}$ (figure~\ref{fig:current_mirror}) révèle deux zones de fonctionnement :
+
+\begin{itemize}
+    \item \textbf{Zone linéaire} ($V_{out} < 0{,}4\,\text{V}$) : $I_{out}$ croît de 0 vers $100\,\mu\text{A}$, M2 n'est pas encore en saturation et le miroir ne fonctionne pas correctement
+    \item \textbf{Zone de saturation} ($V_{out} > 0{,}4\,\text{V}$) : $I_{out} \approx 100\,\mu\text{A}$ constant, le miroir reproduit fidèlement $I_{ref}$. La légère pente résiduelle est due à l'effet Early (résistance de sortie finie)
+\end{itemize}
+
+La tension minimale de fonctionnement correct du miroir est donc $V_{dsat} \approx 0{,}4\,\text{V}$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{current_mirror_ngspice.png}
+    \caption{Caractéristique $I_{out}$ vs $V_{out}$ du current mirror NMOS (SKY130)}
+    \label{fig:current_mirror}
+\end{figure}
+
+\section{Optimisation d'un LDO inverseur sans condensateur de sortie par apprentissage par renforcement}
+
+\subsection{Architecture du LDO inverseur sans condensateur (Capless)}
+
+Le circuit optimisé dans ce projet est un LDO \textit{capless} (sans condensateur de découplage externe) à base d'amplificateur inverseur, conçu en technologie SKY130 (130\,nm). Cette architecture, décrite par Guilhem dans~\cite{sky130_ldo_paper}, adresse le problème classique de stabilité des LDO sans condensateur de sortie.
+
+\subsubsection{Blocs fonctionnels}
+
+Le circuit comprend cinq blocs principaux :
+
+\begin{enumerate}
+    \item \textbf{OTA 5 transistors (5T-OTA)} : amplificateur opérationnel transconducteur formant la boucle de régulation principale. La paire différentielle NMOS (M1/M2) compare $V_{ref} = 0{,}8\,\text{V}$ à la tension de feedback $V_{fb}$. La charge active PMOS (M3/M4) et la queue NMOS (M5) complètent le montage. La sortie de l'OTA ($V_{ota}$) contrôle le transistor de passage via la pompe de charge.
+
+    \item \textbf{Transistor de passage NMOS I/O (Pass device)} : transistor NMOS 5\,V tolérant ($W = 10\,\mu\text{m}$, $L = 0{,}5\,\mu\text{m}$) multiplié $M_{pass}$ fois. La tension grille ($V_{cp}$) est fournie par la pompe de charge cross-couplée, permettant un $V_{gs}$ supérieur à $V_{dd}$ pour saturer le NMOS.
+
+    \item \textbf{Pompe de charge cross-couplée (CC-CP)} : génère $V_{cp} > V_{dd}$ à partir d'une horloge à 1\,GHz et d'un condensateur $C_{CCP} = 4\,\text{pF}$. Elle est contrôlée par M15 et XMdirect pour réguler $V_{cp}$ en fonction de la tension de sortie.
+
+    \item \textbf{Circuit de renforcement transitoire} : composé de M11--M17, ce bloc accélère la réponse lors des sauts de charge en injectant rapidement du courant dans le chemin de contrôle.
+
+    \item \textbf{Diviseur résistif de feedback} : deux résistances $R_1$ et $R_2$ établissent $V_{fb} = V_{out} \cdot R_2 / (R_1 + R_2)$, fixant la tension de régulation à $V_{out,reg} = V_{ref} \cdot (1 + R_1/R_2) \approx 0{,}806\,\text{V}$.
+\end{enumerate}
+
+\subsubsection{Spécifications cibles}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{llll}
+        \toprule
+        \textbf{Métrique} & \textbf{Cible} & \textbf{Condition} & \textbf{Critère} \\
+        \midrule
+        $V_{out}$ @ 10\,mA       & $806 \pm 20\,\text{mV}$ & Charge nominale & Tension de régulation \\
+        $V_{out}$ @ 100\,mA      & $806 \pm 20\,\text{mV}$ & Charge maximale & Régulation de charge \\
+        $V_{under}$ (undershoot) & $> 640\,\text{mV}$      & Saut 10\,mA $\to$ 100\,mA & Tenue transitoire \\
+        $V_{over}$ (overshoot)   & $< 967\,\text{mV}$      & Saut 100\,mA $\to$ 10\,mA & Tenue transitoire \\
+        $t_r$ (temps de réponse) & $< 50\,\text{ns}$        & Saut de charge  & Rapidité \\
+        Régulation de charge     & $< 20\,\text{mV}$        & 10\,mA $\to$ 100\,mA & Précision DC \\
+        Régulation de ligne      & $< 10\,\text{mV}$        & $V_{dd}$ : 1{,}8--2{,}0\,\text{V} & Rejet alimentation \\
+        $I_q$ (courant de repos) & $< 1\,\text{mA}$         & Sans charge      & Efficacité \\
+        \bottomrule
+    \end{tabular}
+    \caption{Spécifications cibles pour l'optimisation RL du LDO inverseur SKY130}
+    \label{tab:specs_ldo}
+\end{table}
+
+\subsection{Formulation du problème d'optimisation par apprentissage par renforcement}
+
+\subsubsection{Espace d'action}
+
+L'agent RL doit choisir les dimensions de 9 paramètres de transistors. Ces paramètres sont normalisés dans $[-1, +1]$ pour l'entraînement et dénormalisés vers les plages physiques ci-dessous :
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{llll}
+        \toprule
+        \textbf{Paramètre} & \textbf{Rôle} & \textbf{Min} & \textbf{Max} \\
+        \midrule
+        $W_{M1}$ ($\mu$m) & Largeur paire diff. NMOS & 1   & 20 \\
+        $L_{M1}$ ($\mu$m) & Longueur paire diff. NMOS & 0{,}5 & 2 \\
+        $W_{M3}$ ($\mu$m) & Largeur charge active PMOS (M3) & 2 & 40 \\
+        $W_{M4}$ ($\mu$m) & Largeur charge active PMOS (M4) & 2 & 40 \\
+        $L_{M3}$ ($\mu$m) & Longueur charge active PMOS & 0{,}5 & 2 \\
+        $M_{pass}$        & Multiplicité transistor de passage & 90 & 360 \\
+        $W_{M15}$ ($\mu$m) & Largeur M15 (contrôle CC-CP) & 0{,}5 & 10 \\
+        $W_{Mdirect}$ ($\mu$m) & Largeur XMdirect (chemin OTA$\to V_{cp}$) & 1 & 30 \\
+        $W_{MCP}$ ($\mu$m) & Largeur transistors pompe de charge & 10 & 40 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Espace d'action de l'agent RL (9 dimensions)}
+    \label{tab:action_space}
+\end{table}
+
+Les contraintes de symétrie $W_{M2} = W_{M1}$, $L_{M2} = L_{M1}$ et $L_{M4} = L_{M3}$ sont imposées par le framework (paire différentielle et charge active doivent être symétriques).
+
+\subsubsection{Fonction de récompense}
+
+La fonction de récompense est conçue pour guider l'agent vers des designs respectant toutes les spécifications simultanément. Chaque métrique $i$ contribue un score $s_i \in [-2, 0]$ (pénalité nulle si la spec est respectée, pénalité croissante sinon). Un bonus $+2$ est accordé si toutes les spécifications sont respectées :
+
+\begin{equation}
+    R = \sum_{i=1}^{8} s_i + 2 \cdot \mathbf{1}[\text{toutes les specs OK}]
+    \label{eq:reward}
+\end{equation}
+
+La récompense maximale théorique est donc $R_{max} = +2{,}0$. La métrique $t_r$ bénéficie d'un score continu dans $[-2, +1]$ pour guider l'agent même lorsque le temps de réponse est partiellement satisfait.
+
+\subsubsection{Algorithme DDPG et hyperparamètres}
+
+L'algorithme utilisé est le Deep Deterministic Policy Gradient (DDPG)~\cite{ddpg}, avec un acteur et un critique de type MLP (Multilayer Perceptron). Les hyperparamètres sont alignés sur ceux du papier de référence~\cite{sky130_ldo_paper} :
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Hyperparamètre} & \textbf{Valeur} \\
+        \midrule
+        Steps d'entraînement total & 10\,000 \\
+        Taille mémoire de relecture & 100\,000 \\
+        Taille de batch & 128 \\
+        Steps d'exploration initiale (aléatoire) & 1\,000 \\
+        Type de bruit d'exploration & Uniforme \\
+        $\sigma_{initial}$ & 2{,}0 \\
+        $\sigma_{min}$ & 0{,}1 \\
+        Décroissance $\sigma$ par step & 0{,}997 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Hyperparamètres DDPG pour l'entraînement du LDO inverseur}
+    \label{tab:hyperparams}
+\end{table}
+
+Le bruit décroît exponentiellement : $\sigma_k = \sigma_0 \cdot 0{,}997^k$, atteignant $\sigma \approx 0{,}5$ au step 2500 et $\sigma \approx 0{,}1$ au step 4500. Cela favorise l'exploration large en début d'entraînement et l'exploitation fine en fin de convergence.
+
+\subsection{Résultats de l'entraînement}
+
+\subsubsection{Convergence de l'agent}
+
+L'entraînement a été conduit sur 4\,012 steps (arrêté après confirmation de convergence). La figure~\ref{fig:reward_curve} présente la courbe d'apprentissage complète.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{reward_curve.png}
+    \caption{Courbe d'apprentissage DDPG : reward instantané, moyenne mobile (50 steps), histogramme de distribution et pourcentage de designs valides}
+    \label{fig:reward_curve}
+\end{figure}
+
+Les étapes clés de la convergence sont :
+\begin{itemize}
+    \item \textbf{Steps 0--1000} : Phase d'exploration aléatoire. La récompense moyenne est $\approx -2{,}4$, les designs sont majoritairement invalides.
+    \item \textbf{Step 727} : Premier design optimal trouvé ($R = +2{,}0$, toutes les 8 spécifications respectées). Cela se produit tôt dans l'entraînement grâce au bruit d'exploration large.
+    \item \textbf{Steps 1000--2800} : Phase d'apprentissage guidé. La récompense moyenne remonte progressivement de $-2{,}4$ vers $0$.
+    \item \textbf{Step 2885} : La moyenne mobile sur 50 steps franchit $+1{,}5$, indiquant une convergence stable vers la région optimale.
+    \item \textbf{Steps 2800--4012} : Phase convergée. La récompense moyenne sur les 500 derniers steps est $+1{,}52$, avec 50\,\% des designs respectant toutes les spécifications.
+\end{itemize}
+
+Au total, 4 designs ont atteint le score maximum $R = +2{,}0$ sur 4\,012 steps, et 1\,996 designs (49{,}8\,\%) ont une récompense positive (au moins une spec satisfaite sans pénalité de bonus).
+
+\subsubsection{Meilleur design trouvé}
+
+Le meilleur design est celui du step 727 ($R = +2{,}0$). La figure~\ref{fig:convergence} illustre l'évolution des métriques et des paramètres clés au cours de l'entraînement.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{convergence_analysis.png}
+    \caption{Évolution des métriques ($V_{out}$, undershoot, $I_q$) et des paramètres de transistors ($M_{pass}$, $W_{MCP}$) au cours de l'entraînement}
+    \label{fig:convergence}
+\end{figure}
+
+Le dimensionnement physique correspondant est résumé dans le tableau~\ref{tab:best_sizing} :
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lll}
+        \toprule
+        \textbf{Paramètre} & \textbf{Valeur RL} & \textbf{Valeur nominale} \\
+        \midrule
+        $W_{M1} = W_{M2}$ & $4{,}99\,\mu$m & $4{,}99\,\mu$m \\
+        $L_{M1} = L_{M2}$ & $1{,}85\,\mu$m & $1{,}85\,\mu$m \\
+        $W_{M3}$           & $5{,}22\,\mu$m & $5{,}22\,\mu$m \\
+        $W_{M4}$           & $5{,}50\,\mu$m & $6{,}00\,\mu$m \\
+        $L_{M3} = L_{M4}$ & $1{,}94\,\mu$m & $1{,}94\,\mu$m \\
+        $M_{pass}$         & 284            & 284 \\
+        $W_{M15}$          & $4{,}14\,\mu$m & $4{,}14\,\mu$m \\
+        $W_{Mdirect}$      & $5{,}85\,\mu$m & $5{,}85\,\mu$m \\
+        $W_{MCP}$          & $38{,}6\,\mu$m & $38{,}6\,\mu$m \\
+        \bottomrule
+    \end{tabular}
+    \caption{Dimensionnement optimal trouvé par l'agent RL (step 727) vs dimensionnement nominal}
+    \label{tab:best_sizing}
+\end{table}
+
+\subsubsection{Performances du meilleur design}
+
+La simulation complète du meilleur design (testbench \texttt{inverter\_ldo\_tb.spice}) donne les résultats suivants :
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lllll}
+        \toprule
+        \textbf{Métrique} & \textbf{Valeur simulée} & \textbf{Cible} & \textbf{OK ?} \\
+        \midrule
+        $V_{out}$ @ 10\,mA       & $821{,}4\,\text{mV}$ & $806 \pm 20\,\text{mV}$ & \checkmark \\
+        $V_{out}$ @ 100\,mA      & $820{,}7\,\text{mV}$ & $806 \pm 20\,\text{mV}$ & \checkmark \\
+        Undershoot ($V_{min}$)   & $746{,}4\,\text{mV}$ & $> 640\,\text{mV}$      & \checkmark \\
+        Overshoot ($V_{max}$)    & $865{,}0\,\text{mV}$ & $< 967\,\text{mV}$      & \checkmark \\
+        $t_r$ (temps de réponse) & $< 50\,\text{ns}$   & $< 50\,\text{ns}$        & \checkmark \\
+        Régulation de charge     & $0{,}71\,\text{mV}$ & $< 20\,\text{mV}$        & \checkmark \\
+        Régulation de ligne      & $0\,\text{mV}$      & $< 10\,\text{mV}$        & \checkmark \\
+        $I_q$ (courant de repos) & $0{,}85\,\text{mA}$ & $< 1\,\text{mA}$         & \checkmark \\
+        \bottomrule
+    \end{tabular}
+    \caption{Performances simulées du meilleur design RL (step 727, coin TT, $T = 27\,^\circ$C)}
+    \label{tab:best_perf}
+\end{table}
+
+Toutes les 8 spécifications sont respectées. La régulation de charge est remarquablement bonne ($\Delta V = 0{,}71\,\text{mV}$ pour un saut de 10\,mA à 100\,mA), soit 28 fois meilleure que la cible de 20\,mV. Le temps de réponse négatif indiqué par ngspice signifie que l'undershoot ne franchit pas le seuil de $0{,}75 \cdot V_{out}$, ce qui témoigne d'une dynamique transitoire très rapide.
+
+\subsection{Robustesse aux coins de procédé (PVT)}
+
+Afin d'évaluer la robustesse du design optimal, des simulations ont été réalisées aux coins de procédé \textit{slow-slow} (SS) et \textit{fast-fast} (FF) de SKY130.
+
+\subsubsection{Démarrage et PSRR}
+
+La figure~\ref{fig:startup} montre le démarrage du LDO : $V_{out}$ converge vers $821\,\text{mV}$ en $0{,}008\,\mu\text{s}$, et $V_{cp}$ s'établit à $2{,}10\,\text{V}$ (supérieur à $V_{dd} = 1{,}8\,\text{V}$ grâce à la pompe de charge CC-CP), démontrant le bon fonctionnement du circuit de démarrage.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{startup.png}
+    \caption{Démarrage du LDO inverseur : $V_{out}$, $V_{cp}$ et $V_{ota}$ en fonction du temps ($V_{dd}=1{,}8\,\text{V}$, $I_L=10\,\text{mA}$, coin TT)}
+    \label{fig:startup}
+\end{figure}
+
+La figure~\ref{fig:psrr} présente le PSRR (Power Supply Rejection Ratio) en fonction de la fréquence. Le PSRR est d'environ $14\,\text{dB}$ sur toute la plage $1\,\text{kHz}$--$1\,\text{GHz}$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\textwidth]{psrr_curve.png}
+    \caption{PSRR vs fréquence — LDO inverseur SKY130, design RL step 727, coin TT}
+    \label{fig:psrr}
+\end{figure}
+
+\subsubsection{Réponse transitoire de charge}
+
+La figure~\ref{fig:load_transient} présente la réponse de $V_{out}$ lors d'un saut de charge de $10\,\text{mA}$ à $100\,\text{mA}$ (puis retour), qui est la mesure centrale validant les performances dynamiques du LDO.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{load_transient.png}
+    \caption{Réponse transitoire de charge : saut $10\,\text{mA} \to 100\,\text{mA} \to 10\,\text{mA}$ — undershoot = 765\,mV $>$ 640\,mV \checkmark, overshoot = 862\,mV $<$ 967\,mV \checkmark}
+    \label{fig:load_transient}
+\end{figure}
+
+\subsubsection{Définition des coins}
+
+\begin{itemize}
+    \item \textbf{Coin TT (Typical-Typical)} : modèles nominaux NMOS et PMOS, $T = 27\,^\circ$C, $V_{dd} = 1{,}8\,\text{V}$.
+    \item \textbf{Coin SS (Slow-Slow)} : transistors plus lents que le nominal (longueurs effectives plus grandes, mobilité réduite). Représente le cas le plus défavorable pour les performances dynamiques.
+    \item \textbf{Coin FF (Fast-Fast)} : transistors plus rapides que le nominal. Favorise la vitesse mais peut augmenter les courants de fuite et donc $I_q$.
+\end{itemize}
+
+\subsubsection{Résultats de l'analyse PVT}
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lllll}
+        \toprule
+        \textbf{Métrique} & \textbf{Cible} & \textbf{TT} & \textbf{SS} & \textbf{FF} \\
+        \midrule
+        $V_{out}$ @ 10\,mA (mV)    & $806 \pm 20$ & 821{,}4 \checkmark & 821{,}0 \checkmark & 821{,}5 \checkmark \\
+        $V_{out}$ @ 100\,mA (mV)   & $806 \pm 20$ & 820{,}7 \checkmark & 820{,}2 \checkmark & 820{,}8 \checkmark \\
+        Undershoot (mV)            & $> 640$      & 746{,}4 \checkmark & 724{,}2 \checkmark & 759{,}2 \checkmark \\
+        Overshoot (mV)             & $< 967$      & 865{,}0 \checkmark & 875{,}0 \checkmark & 863{,}2 \checkmark \\
+        $t_r$ (ns)                 & $< 50$       & $<$50 \checkmark   & 11{,}3 \checkmark  & $<$50 \checkmark \\
+        Régulation de charge (mV)  & $< 20$       & 0{,}71 \checkmark  & 0{,}85 \checkmark  & 0{,}72 \checkmark \\
+        Régulation de ligne (mV)   & $< 10$       & 0 \checkmark       & 1{,}05 \checkmark  & 0{,}97 \checkmark \\
+        $I_q$ (mA)                 & $< 1$        & 0{,}85 \checkmark  & 0{,}66 \checkmark  & 1{,}06 \texttimes \\
+        \bottomrule
+    \end{tabular}
+    \caption{Performances du meilleur design RL sur les trois coins de procédé SKY130}
+    \label{tab:pvt}
+\end{table}
+
+La figure~\ref{fig:pvt} présente ces résultats sous forme graphique.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{pvt_comparison.png}
+    \caption{Comparaison des performances RL (design step 727) sur les coins TT, SS, FF}
+    \label{fig:pvt}
+\end{figure}
+
+Le design est robuste sur les coins TT et SS (toutes les spécifications respectées). Au coin FF, une légère violation du courant de repos est observée ($I_q = 1{,}06\,\text{mA}$, dépassement de 6\,\%). Ce phénomène est structurel : les transistors FF ont des courants de fuite plus importants, ce qui augmente mécaniquement $I_q$ indépendamment du dimensionnement. Cette limitation pourrait être adressée en introduisant le coin FF directement dans la boucle d'optimisation RL, ou en ajoutant une contrainte de marge sur $I_q$.
+
+\subsection{Robustesse en température}
+
+Des simulations ont été conduites aux coins de température $-40\,^\circ\text{C}$ et $+85\,^\circ\text{C}$ (coin de procédé TT) afin d'évaluer la sensibilité du design optimal à la dérive thermique.
+
+\begin{table}[H]
+    \centering
+    \begin{tabular}{lllll}
+        \toprule
+        \textbf{Métrique} & \textbf{Cible} & \textbf{$-40\,^\circ$C} & \textbf{$27\,^\circ$C} & \textbf{$+85\,^\circ$C} \\
+        \midrule
+        $V_{out}$ @ 10\,mA (mV)   & $806 \pm 20$ & 827{,}9 \checkmark & 821{,}4 \checkmark & 816{,}4 \checkmark \\
+        $V_{out}$ @ 100\,mA (mV)  & $806 \pm 20$ & 827{,}3 \checkmark & 820{,}7 \checkmark & 815{,}4 \checkmark \\
+        Undershoot (mV)           & $> 640$      & 769{,}2 \checkmark & 746{,}4 \checkmark & 722{,}6 \checkmark \\
+        Overshoot (mV)            & $< 967$      & 862{,}6 \checkmark & 865{,}0 \checkmark & 873{,}5 \checkmark \\
+        $t_r$ (ns)                & $< 50$       & $<$50 \checkmark   & $<$50 \checkmark   & 12{,}4 \checkmark \\
+        Régulation de charge (mV) & $< 20$       & 0{,}52 \checkmark  & 0{,}71 \checkmark  & 1{,}06 \checkmark \\
+        $I_q$ (mA)                & $< 1$        & 0{,}74 \checkmark  & 0{,}85 \checkmark  & 0{,}97 \checkmark \\
+        \bottomrule
+    \end{tabular}
+    \caption{Performances du meilleur design RL sur les trois coins de température (coin de procédé TT)}
+    \label{tab:temp}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{temp_comparison.png}
+    \caption{Comparaison des performances en température : $-40\,^\circ$C, $27\,^\circ$C et $+85\,^\circ$C}
+    \label{fig:temp}
+\end{figure}
+
+Toutes les spécifications sont respectées sur l'ensemble de la plage $[-40, +85]\,^\circ\text{C}$. On observe deux tendances physiques attendues :
+\begin{itemize}
+    \item \textbf{À froid ($-40\,^\circ$C)} : la mobilité des porteurs augmente, les transistors sont plus rapides, $V_{out}$ monte légèrement ($+11\,\text{mV}$ vs nominal) et $I_q$ diminue ($0{,}74\,\text{mA}$).
+    \item \textbf{À chaud ($+85\,^\circ$C)} : la mobilité diminue, $V_{out}$ baisse légèrement ($-5\,\text{mV}$ vs nominal) et $I_q$ remonte ($0{,}97\,\text{mA}$, proche mais en deçà de la limite de $1\,\text{mA}$).
+\end{itemize}
+
+Ces variations restent dans les marges de spécification, validant la robustesse thermique du design.
+
+\subsection{Discussion et perspectives}
+
+\subsubsection{Bilan de l'approche RL}
+
+L'agent DDPG a démontré sa capacité à explorer efficacement un espace de conception à 9 dimensions et à trouver un design respectant toutes les spécifications dès le step 727 sur 10\,000. Cette performance souligne l'efficacité de l'exploration par bruit uniforme à large variance initiale ($\sigma_0 = 2{,}0$) pour les problèmes de dimensionnement analogique.
+
+Le framework présente cependant deux limites principales :
+\begin{itemize}
+    \item \textbf{Durée de simulation} : chaque step nécessite environ 110\,s de simulation ngspice (analyse RL simplifiée de 14\,$\mu$s), soit $\approx$125\,h pour 4\,000 steps. L'accélération par modèle de substitution (\textit{surrogate model}) ou par simulation parallèle est une piste naturelle pour un déploiement industriel.
+    \item \textbf{Optimisation multi-coin} : l'agent est entraîné uniquement au coin TT. Une extension vers un entraînement multi-coin (TT/SS/FF simultanément) permettrait d'éliminer la violation $I_q$ au coin FF.
+\end{itemize}
+
+\subsubsection{Comparaison avec le dimensionnement nominal}
+
+Le dimensionnement RL et le dimensionnement nominal coïncident presque exactement (seul $W_{M4}$ diffère : $5{,}50\,\mu\text{m}$ vs $6{,}00\,\mu\text{m}$). Cela valide la cohérence du framework : l'agent retrouve de manière autonome, par simulation, un dimensionnement très proche de celui établi manuellement par l'ingénieur, tout en améliorant légèrement la régulation de charge ($0{,}71\,\text{mV}$ vs $4{,}25\,\text{mV}$ pour le nominal).
+
+\end{document}

@@ -1,0 +1,27 @@
+** Parametres OTA complet - SKY130 130nm
+** Ibias=10uA, Vdd=1.8V, Vcm=0.9V
+** Tous W, L en micrometres (um)
+**
+** Condition de saturation M5 (queue):
+**   Vov_M5 = Vbias - Vth ~ 0.63 - 0.50 = 0.13V
+**   Vtail doit etre > 0.13V (saturation M5)
+**   Vtail doit etre < 0.40V (M1/M2 en saturation a Vcm=0.9V)
+**   => Plage acceptable: 0.13V < Vtail < 0.40V
+
+**** PAIRE DIFFERENTIELLE NMOS (M1, M2) ****
+** ID = 5uA par branche (Ibias/2)
+** L=1um => ro_nmos ~ 2MOhm => gain eleve
+.param W_M1=2  L_M1=1
+.param W_M2=2  L_M2=1
+
+**** CHARGE ACTIVE PMOS - MIROIR (M3 diode, M4 miroir) ****
+** W_M3 = 2*W_M1 pour compenser un/up ~ 2 => courants equilibres
+** L=1um => ro_pmos ~ 1MOhm
+.param W_M3=4  L_M3=1
+.param W_M4=4  L_M4=1
+
+**** SOURCE DE COURANT QUEUE NMOS (M5, miroir de MB1) ****
+** W_M5 = W_MB1 = 2, L_M5 = L_MB1 = 0.5
+** => Itail = Ibias = 10uA (miroir 1:1)
+** L=0.5 => Vov_M5 = 0.136V < Vtail attendu ~ 0.20V => saturation OK
+.param W_M5=2  L_M5=0.5

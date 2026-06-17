@@ -1,0 +1,96 @@
+** PMIC simple : LDO SKY130 + modèle CPU comportemental
+** Structure identique à ldo_tb.spice — seule la source IL est remplacée par PWL
+
+.include ldo_tb_vars.spice
+
+** ─── SOURCES ────────────────────────────────────────────────────────────────
+Vref Vref GND Vref
+Vb   net1 GND Vb
+Vdd  Vdd  GND ac 1 dc Vdd
+
+** ─── MODÈLE CPU : source PWL (même emplacement que IL dans ldo_tb.spice) ────
+* Etats :
+*  0      - 50µs  : idle   0.5mA  (veille / boot)
+*  50µs   - 100µs : actif  5mA    (calcul normal)
+*  100µs  - 130µs : burst  10mA   (pic, ex: interruption)
+*  130µs  - 200µs : actif  5mA    (retour calcul)
+*  200µs  - 250µs : idle   0.5mA  (mise en veille)
+IL Vreg net2 dc 500u pwl(
++ 0        500u
++ 49.99u   500u
++ 50u      5m
++ 99.99u   5m
++ 100u     10m
++ 129.99u  10m
++ 130u     5m
++ 199.99u  5m
++ 200u     500u
++ 250u     500u
++ )
+
+** ─── LDO + CHARGES ─────────────────────────────────────────────────────────
+x1 Vdd Vreg Vref net1 GND Vreg ldo
+XCL    Vreg GND sky130_fd_pr__cap_mim_m3_1 W=30 L=30 MF=M_CL m=M_CL
+Rdummy net2 GND 1 m=1
+
+** ─── CONDENSATEUR DE DÉCOUPLAGE CÔTÉ CPU (100nF typique sur PCB) ────────────
+Cdecap Vreg GND 100n
+
+** ─── PDK ────────────────────────────────────────────────────────────────────
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt/specialized_cells.spice
+
+** ─── SIMULATION ─────────────────────────────────────────────────────────────
+.nodeset v(vreg)=1.8 v(net1)=0.9 v(vref)=1.8
+
+.control
+save all
+set filetype=ascii
+set units=degrees
+
+.options itl1=500 itl2=500 itl4=500
+
+tran 10n 250u uic
+
+plot v(Vreg)       title "PMIC : Vreg sous charge CPU"
+plot i(IL)         title "Courant CPU (PWL)"
+
+wrdata pmic_cpu_vreg    v(Vreg)
+wrdata pmic_cpu_current i(IL)
+
+.endc
+
+** ─── SOUS-CIRCUITS (copie exacte de ldo_tb.spice) ───────────────────────────
+.subckt ldo Vdd Vfb Vref Vb Vss Vreg
+x1 Vdd net1 Vfb Vref Vb Vss diff_pair
+XM6 Vreg net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_pass W=W_pass nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=M_pass m=M_pass
+XCfb net2 Vreg sky130_fd_pr__cap_mim_m3_1 W=10 L=10 MF=M_Cfb m=M_Cfb
+XRfb net2 net1 Vss sky130_fd_pr__res_high_po_0p35 L=3 mult=M_Rfb m=M_Rfb
+.ends
+
+.subckt diff_pair Vdd vout vinp vinm Vb Vss
+XM1 net1 vinp net2 Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M1 W=W_M1 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM2 vout vinm net2 Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M2 W=W_M2 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM3 vout net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_M3 W=W_M3 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM4 net1 net1 Vdd Vdd sky130_fd_pr__pfet_g5v0d10v5 L=L_M4 W=W_M4 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+XM5 net2 Vb Vss Vss sky130_fd_pr__nfet_g5v0d10v5 L=L_M5 W=W_M5 nf=1 ad='int((nf+1)/2) * W/nf * 0.29'
++ as='int((nf+2)/2) * W/nf * 0.29' pd='2*int((nf+1)/2) * (W/nf + 0.29)' ps='2*int((nf+2)/2) * (W/nf + 0.29)'
++ nrd='0.29 / W' nrs='0.29 / W' sa=0 sb=0 sd=0 mult=1 m=1
+.ends
+
+.GLOBAL GND
+.end

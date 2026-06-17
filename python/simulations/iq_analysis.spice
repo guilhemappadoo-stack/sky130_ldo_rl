@@ -1,0 +1,17 @@
+** Iq profiling: mesure branches individuelles en regime etabli
+.OPTIONS itl1=500 itl2=200 itl4=300
+
+tran 1n 2u uic
+echo "=== Iq profile ==="
+meas tran Idd_avg    AVG i(Vdd) from=500n to=1u
+meas tran Vout_ss    AVG v(Vout) from=500n to=1u
+meas tran Vota_ss    AVG v(xinverter_ldo.Vota) from=500n to=1u
+meas tran Vcp_ss     AVG v(xinverter_ldo.Vcp) from=500n to=1u
+meas tran Vn17s_ss   AVG v(xinverter_ldo.xtrans_enh.Vn17s) from=500n to=1u
+print Idd_avg
+print Vout_ss
+print Vota_ss
+print Vcp_ss
+print Vn17s_ss
+echo "=> Iq = |Idd_avg| - IL_lo (IL_lo=10mA)"
+echo "=> Attendu: Iq proche 201uA (paper 65nm)"

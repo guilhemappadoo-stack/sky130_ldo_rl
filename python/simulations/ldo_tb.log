@@ -40,6 +40,21 @@ ERROR: (internal)  This operation is not defined for display type PrinterOnly.
 Can't open viewport for graphics.
 Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
 
+Note: Starting true gmin stepping
+Trying gmin =   1.0000E-03 Note: One successful gmin step
+Trying gmin =   1.0000E-04 Note: One successful gmin step
+Trying gmin =   1.0000E-05 Note: One successful gmin step
+Trying gmin =   1.0000E-06 Note: One successful gmin step
+Trying gmin =   1.0000E-07 Warning: Further gmin increment
+Trying gmin =   5.6234E-07 Note: One successful gmin step
+Trying gmin =   2.3714E-07 Note: One successful gmin step
+Trying gmin =   6.4938E-08 Note: One successful gmin step
+Trying gmin =   9.3057E-09 Note: One successful gmin step
+Trying gmin =   9.3057E-10 Note: One successful gmin step
+Trying gmin =   9.3057E-11 Note: One successful gmin step
+Trying gmin =   9.3057E-12 Note: One successful gmin step
+Trying gmin =   1.0000E-12 Note: One successful gmin step
+Note: True gmin stepping completed
 
 Initial Transient Solution
 --------------------------
@@ -47,45 +62,45 @@ Initial Transient Solution
 Node                                   Voltage
 ----                                   -------
 vref                                       1.8
-net1                                  0.901271
-vreg                                   1.80158
+net1                                   1.11662
+vreg                                   1.83034
 net2                                     1e-05
 vdd                                          2
-x1.x1.net1                             1.18108
-x1.x1.net2                            0.742823
-x1.net1                                1.24052
-x1.net2                                1.24052
-x1.xcfb.a                              1.80158
-x1.xcfb.b1                             1.80158
-x1.xrfb.ra                             1.24052
+x1.x1.net1                            0.873295
+x1.x1.net2                             0.51149
+x1.net1                                1.26863
+x1.net2                                1.26863
+x1.xcfb.a                              1.83034
+x1.xcfb.b1                             1.83034
+x1.xrfb.ra                             1.26863
 xcl.a                                        0
 xcl.b1                                       0
 vref1                                      1.8
-net3                                  0.901271
-vreg1                                  1.77356
+net3                                   1.11662
+vreg1                                  1.79811
 vdd1                                         2
-x2.x1.net1                             1.18506
-net4                                   1.77356
-x2.x1.net2                            0.724499
-x2.net1                               0.787296
-x2.net2                               0.787296
-x2.xcfb.a                              1.77356
-x2.xcfb.b1                             1.77356
-x2.xrfb.ra                            0.787296
+x2.x1.net1                            0.880429
+net4                                   1.79811
+x2.x1.net2                            0.497704
+x2.net1                               0.862912
+x2.net2                               0.862912
+x2.xcfb.a                              1.79811
+x2.xcfb.b1                             1.79811
+x2.xrfb.ra                            0.862912
 xcl1.a                                       0
 xcl1.b1                                      0
-probe                                  1.77356
+probe                                  1.79811
 vprobe1#branch                               0
 vprobe2#branch                               0
-vdd1#branch                         -0.0100006
+vdd1#branch                         -0.0103171
 vb1#branch                                   0
 vref1#branch                                 0
-vdd#branch                        -1.06116e-05
+vdd#branch                        -0.000328725
 vb#branch                                    0
 vref#branch                                  0
 
 
-No. of Data Rows : 10019
+No. of Data Rows : 10020
 ERROR: (internal)  This operation is not defined for display type PrinterOnly.
 Can't open viewport for graphics.
 ERROR: (internal)  This operation is not defined for display type PrinterOnly.

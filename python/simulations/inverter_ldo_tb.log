@@ -1,0 +1,111 @@
+
+Compatibility modes selected: hs a
+
+Warning: m=xx on .subckt line will override multiplier m hierarchy!
+
+
+Circuit: ** inverter-based capless ldo - testbench
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Warning: vclkb: no DC value, transient time 0 value used
+Warning: vclk: no DC value, transient time 0 value used
+Using transient initial conditions
+
+No. of Data Rows : 71943
+=== Startup transitoire termine ===
+vout_ss             =  8.204295e-01 from=  5.000000e-07 to=  1.000002e-06
+vcp_ss              =  1.834391e+00 from=  5.000000e-07 to=  1.000002e-06
+Vout regime etabli (0.5-1us, avant pulse):
+vout_ss = 8.204295e-01
+Vcp regime etabli:
+vcp_ss = 1.834391e+00
+=> Attendu: Vout_ss ~ 0.8V, Vcp_ss ~ 2-2.5V
+idd_avg             =  -1.474185e-03 from=  5.000000e-07 to=  1.000002e-06
+=== Courant de repos ===
+Idd total (0.5-1us, IL_lo=1mA):
+idd_avg = -1.47418e-03
+=> Iq = |Idd_avg| - IL_lo  (les deux sont negatifs en convention ngspice)
+=> Attendu: Iq < 1mA (quiescent current << IL_hi=100mA)
+Reset re-loads circuit ** inverter-based capless ldo - testbench
+
+Circuit: ** inverter-based capless ldo - testbench
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Warning: vclkb: no DC value, transient time 0 value used
+Warning: vclk: no DC value, transient time 0 value used
+Using transient initial conditions
+
+No. of Data Rows : 176765
+=== Transitoire de charge termine ===
+vout_min            =  6.684419e-01 at=  1.019816e-06
+Vout minimum (undershoot):
+vout_min = 6.684419e-01
+=> Attendu: Vout_min > 0.64V (80% de Vref)
+vout_max            =  9.282384e-01 at=  1.540318e-06
+Vout maximum (1er overshoot apres load release):
+vout_max = 9.282384e-01
+=> Attendu: Vout_max < 0.96V (120% de Vref)
+ts_under            =  5.191048e-07 targ=  1.520148e-06 trig=  1.001043e-06
+Temps de retablissement apres undershoot (0.75V fall->0.79V rise):
+ts_under = 5.191048e-07
+=> Attendu: ts_under < 500ns
+Reset re-loads circuit ** inverter-based capless ldo - testbench
+
+Circuit: ** inverter-based capless ldo - testbench
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Error: Only a single param - value pair supported.
+Cannot alter parameters.
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Warning: vclkb: no DC value, transient time 0 value used
+Warning: vclk: no DC value, transient time 0 value used
+Using transient initial conditions
+
+No. of Data Rows : 525973
+=== Regulation de charge terminee ===
+vout_lo             =  8.204295e-01 from=  5.000000e-07 to=  1.000002e-06
+vout_hi             =  8.208694e-01 from=  9.000000e-06 to=  1.000000e-05
+Vout a IL_lo=1mA (0.5-1us):
+vout_lo = 8.204295e-01
+Vout a IL_hi=100mA (9-10us):
+vout_hi = 8.208694e-01
+Load regulation = (Vout_hi - Vout_lo) / (IL_hi - IL_lo)
+=> Attendu: |Vout_hi - Vout_lo| < 20mV => charge reg < 200mV/A
+Reset re-loads circuit ** inverter-based capless ldo - testbench
+
+Circuit: ** inverter-based capless ldo - testbench
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Warning: vclkb: no DC value, transient time 0 value used
+Warning: vclk: no DC value, transient time 0 value used
+Using transient initial conditions
+
+No. of Data Rows : 71943
+vout_line_lo        =  8.204295e-01 from=  5.000000e-07 to=  1.000002e-06
+Vout a Vdd=1.8V (avant pulse):
+vout_line_lo = 8.204295e-01
+Reset re-loads circuit ** inverter-based capless ldo - testbench
+
+Circuit: ** inverter-based capless ldo - testbench
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Warning: vclkb: no DC value, transient time 0 value used
+Warning: vclk: no DC value, transient time 0 value used
+Using transient initial conditions
+
+No. of Data Rows : 72442
+=== Regulation de ligne terminee ===
+vout_line_hi        =  8.206799e-01 from=  5.000000e-07 to=  1.000004e-06
+Vout a Vdd=2.0V:
+vout_line_hi = 8.206799e-01
+=> Attendu: |Vout_line_hi - Vout_line_lo| < 10mV
+Note: No ".plot", ".print", or ".fourier" lines; no simulations run

@@ -1,0 +1,27 @@
+** Parametres pour inv_amp_tb.spice
+** SKY130 130nm - Amplificateur inverseur CMOS
+** Tous W, L en micrometres (um)
+**
+** Vsup_val: tension d'alimentation de l'inverseur
+**   Dans le LDO, Vsup est fixe par le circuit supply-insensitive a ~ 2*Vgs_nmos
+**   Avec Vgs_nmos ~ 0.65V => Vsup ~ 1.3V
+**   On teste avec Vsup = 1.2V (valeur conservatrice)
+**
+** Point de repos Vin_op:
+**   La transition de l'inverseur symetrique est a Vsup/2
+**   Mais avec W_MI1 = 2*W_MI2 (compensation un/up), le point de commutation
+**   se decale: Vswitch = f(W_MI1/W_MI2, Vtn, Vtp)
+**   On estime: Vswitch ~ 0.5*Vsup + offset ~ 0.6V pour Vsup=1.2V
+**   On fixe Vin_op = 0.55V (a ajuster apres la VTC)
+
+.param Vsup_val=1.2
+.param Vin_op=0.55
+
+**** PMOS (MI1) ****
+** W large pour Gm eleve et reponse rapide
+** L court (0.15um min SKY130) pour Gm/I eleve
+** W_MI1 = 2*W_MI2 pour compenser un/up ~ 2
+.param W_MI1=6   L_MI1=0.15
+
+**** NMOS (MI2) ****
+.param W_MI2=3   L_MI2=0.15

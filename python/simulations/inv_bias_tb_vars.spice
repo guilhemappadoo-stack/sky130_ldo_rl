@@ -1,0 +1,36 @@
+** Parametres circuit de biais supply-insensitive - SKY130 130nm
+** Ibias=10uA, Vdd=1.8V
+** Tous W, L en micrometres (um)
+**
+** Calibration kn/kp reel SKY130 (deduit des simulations):
+**   nfet_01v8: W=2, L=0.5 => 10uA a Vgs=0.76V => kn_eff=296uA/V2 => kn=74uA/V2
+**   pfet_01v8: W=2, L=1  => 10uA a |Vgs|=1.35V => kp_eff=18uA/V2 (tres long canal)
+**
+** PMOS (MP_ref diode, MP2 miroir):
+**   W_MP=2, L_MP=1 => petit courant (kp faible pour L long)
+**   Vp_bias = Vdd - |Vgs_MP_ref| ~ 0.45V (deduit simulation)
+**
+** NMOS (MN_ref, miroir de Ibias):
+**   W_MN=2, L_MN=0.5 => miroir 1:1 de MB1 => sink ~10uA
+**
+** NMOS DIODES (MN9, MN10 empilees => Vinv_sup = Vgs_MN9 + Vgs_MN10):
+**   Body effect sur MN9 (source=Vmid > 0): Vth_eff ~ 0.64V au lieu de 0.5V
+**   => W_MN9 >> W_MN10 pour compenser
+**   Cible: Vinv_sup ~ 1.3V, Vmid ~ 0.62V
+**
+**   Formules approximatives (kn=74uA/V2, courant=9uA):
+**     MN10 (W=10, L=0.5): kn_eff=1480, Vov=0.11V => Vmid=0.61V
+**     MN9  (W=24, L=0.5): kn_eff=3552, body_Vth=0.641, Vov=0.071V => Vgs=0.712V
+**     Vinv_sup = 0.61+0.71 = 1.32V ~ 1.3V ✓
+
+**** PMOS (miroir) ****
+.param W_MP=2   L_MP=1
+
+**** NMOS (miroir de Ibias dans branche 1) ****
+.param W_MN=2   L_MN=0.5
+
+**** NMOS DIODES (pile 2 diodes pour 2*Vgs) ****
+** W_MN9 grand (compense body effect sur diode haute)
+** W_MN10 modere (diode basse, pas de body effect)
+.param W_MN9=24  L_MN=0.5
+.param W_MN10=10 L_MN=0.5

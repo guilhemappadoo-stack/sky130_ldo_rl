@@ -1,0 +1,138 @@
+** Testbench: Current-Mirror OTA - avec vrai miroir de queue (M5)
+** SKY130 130nm
+**
+** Iteration 3 - OTA complet (M1-M5 + MB1)
+**
+** Probleme precedent: MB1(W=1,L=0.5) => Vbias=0.834V
+**   Vgs_M5-Vth = 0.334V > Vtail=0.14V => M5 en TRIODE => Itail mal defini
+**
+** Correction: MB1(W=2,L=0.5) => Vbias~0.63V
+**   Vgs_M5-Vth = 0.13V < Vtail_min => M5 en saturation
+
+**** SUPPLY ****
+Vdd Vdd GND dc 1.8
+
+**** GENERATEUR DE BIAS: Ibias -> MB1(diode) -> Vbias ****
+* MB1: NMOS diode-connecte, W=2, L=0.5
+* Ibias=10uA => Vov_MB1 = sqrt(2*Ibias / (un*Cox*W/L))
+*                        = sqrt(2*10e-6 / (270e-6*4)) = 0.136V
+* Vbias = Vth + Vov = 0.50 + 0.136 = 0.636V
+* => M5 (miroir, meme W/L) saturation si Vtail > 0.136V ✓
+Ibias_src Vdd Vbias dc 10u
+XMB1 Vbias Vbias GND GND sky130_fd_pr__nfet_01v8 L=0.5 W=2
++ ad='2*0.29' as='2*0.29' pd='2*(2+0.29)' ps='2*(2+0.29)'
++ nrd='0.29/2' nrs='0.29/2' sa=0 sb=0 sd=0 mult=1 m=1
+
+**** ENTREES ****
+Vref_src Vref GND dc 0.9
+Vinp_src Vinp GND dc 0.9
+
+**** OTA COMPLET (M1-M5 + MB1 dans le subcircuit) ****
+xota Vdd Vinp Vref Vbias Vout GND ota_cm
+
+**** CHARGE DE SORTIE (entree inverter = haute impedance) ****
+Rload Vout GND 1Meg
+Cload Vout GND 50f
+
+**** PROCESS CORNER ****
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt/specialized_cells.spice
+
+**** SIMULATIONS ****
+.control
+save all
+.options savecurrents itl1=500 itl2=200 itl4=300
+set filetype=ascii
+set units=degrees
+
+* 1. DC OP - equilibre
+op
+echo "=== DC OP: Vinp=Vref=0.9V ==="
+print v(Vout) v(Vbias) v(xota.Vtail)
+echo "=> Criteres: Vbias < 0.7V, Vtail in [Vov_M5, 0.4V]"
+let margin_low  = v(xota.Vtail) - (v(Vbias) - 0.5)
+let margin_high = 0.4 - v(xota.Vtail)
+echo "   Marge saturation M5 (Vtail - Vov_M5):"
+print margin_low
+echo "   Marge saturation M1/M2 (0.4V - Vtail):"
+print margin_high
+
+* 2. Caracteristique de transfert en BO
+dc Vinp_src 0.85 0.95 0.0005
+wrdata ota_tb_transfer v(Vout)
+
+* 3. Gain AC en boucle ouverte
+alter @Vinp_src[acmag]=1
+alter @Vinp_src[dc]=0.9
+ac dec 20 1 1G
+wrdata ota_tb_ac vdb(Vout) vp(Vout)
+
+let Aol_dc = vdb(Vout)[0]
+echo "=== RESULTATS ==="
+echo "Gain DC (dB):"
+print Aol_dc
+
+.endc
+
+.include ota_tb_vars.spice
+
+**===========================================================**
+**  SUBCIRCUIT OTA COMPLET: 5 transistors + tail mirror
+**===========================================================**
+**
+**  Ports: Vdd Vinp(+) Vinm(-) Vbias Vout GND
+**
+**   Vdd──[M3,PFET,diode]──[M4,PFET,mirror]──Vdd
+**             |Vd1               |
+**   Vinp──[M1,NFET]         [M2,NFET]──Vinm
+**             |                  |
+**             └──────Vtail───────┘
+**                       |
+**                  [M5,NFET,tail]  gate=Vbias (mirror de MB1)
+**                       |
+**                      GND
+**
+**  Sizing: W_M3=W_M4=2*W_M1 pour compenser un/up ratio (~2)
+**          W_M5=W_MB1 pour miroir 1:1 (Itail=Ibias)
+**
+.subckt ota_cm Vdd Vinp Vinm Vbias Vout GND
+
+** M1: NMOS diff pair (+)
+XM1 Vd1 Vinp Vtail GND sky130_fd_pr__nfet_01v8 L=L_M1 W=W_M1 nf=1
++ ad='W_M1*0.29' as='W_M1*0.29'
++ pd='2*(W_M1+0.29)' ps='2*(W_M1+0.29)'
++ nrd='0.29/W_M1' nrs='0.29/W_M1' sa=0 sb=0 sd=0 mult=1 m=1
+
+** M2: NMOS diff pair (-)
+XM2 Vout Vinm Vtail GND sky130_fd_pr__nfet_01v8 L=L_M2 W=W_M2 nf=1
++ ad='W_M2*0.29' as='W_M2*0.29'
++ pd='2*(W_M2+0.29)' ps='2*(W_M2+0.29)'
++ nrd='0.29/W_M2' nrs='0.29/W_M2' sa=0 sb=0 sd=0 mult=1 m=1
+
+** M3: PMOS diode (charge active de M1)
+XM3 Vd1 Vd1 Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_M3 W=W_M3 nf=1
++ ad='W_M3*0.29' as='W_M3*0.29'
++ pd='2*(W_M3+0.29)' ps='2*(W_M3+0.29)'
++ nrd='0.29/W_M3' nrs='0.29/W_M3' sa=0 sb=0 sd=0 mult=1 m=1
+
+** M4: PMOS miroir de M3 (sortie OTA)
+XM4 Vout Vd1 Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_M4 W=W_M4 nf=1
++ ad='W_M4*0.29' as='W_M4*0.29'
++ pd='2*(W_M4+0.29)' ps='2*(W_M4+0.29)'
++ nrd='0.29/W_M4' nrs='0.29/W_M4' sa=0 sb=0 sd=0 mult=1 m=1
+
+** M5: NMOS source de courant queue (miroir de MB1)
+** W=W_MB1=2, L=L_MB1=0.5 => Itail = Ibias = 10uA
+XM5 Vtail Vbias GND GND sky130_fd_pr__nfet_01v8 L=L_M5 W=W_M5 nf=1
++ ad='W_M5*0.29' as='W_M5*0.29'
++ pd='2*(W_M5+0.29)' ps='2*(W_M5+0.29)'
++ nrd='0.29/W_M5' nrs='0.29/W_M5' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends ota_cm
+
+.GLOBAL GND
+.end

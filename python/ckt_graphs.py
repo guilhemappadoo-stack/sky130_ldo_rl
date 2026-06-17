@@ -196,11 +196,11 @@ class GraphInverterLDO:
     Action: 8 sizing parameters.
 
     Specs (from paper):
-      Vin=1.8V, Vout=0.806V, IL=1-100mA
+      Vin=1.8V, Vout=0.806V, IL=10-100mA
       Undershoot > 0.64V (80% Vout)
       Overshoot < 0.967V (120% Vout)
-      Recovery ts < 500ns
-      Load reg < 20mV / 99mA
+      Response time tr < 50ns  (paper: 9.87ns for 10->300mA)
+      Load reg < 20mV / 90mA
       Line reg < 10mV / 0.2V
       Iq < 1mA
     """
@@ -208,7 +208,7 @@ class GraphInverterLDO:
     def __init__(self):
         self.device = torch.device("cpu")
 
-        # Flat state: 8 performance metrics as a single "node"
+        # Flat state: 8 normalized performance metrics as a single "node"
         self.num_nodes = 1
         self.num_node_features = 8
         self.obs_shape = (self.num_nodes, self.num_node_features)
@@ -217,15 +217,16 @@ class GraphInverterLDO:
         self.edge_index = torch.tensor([[0], [0]], dtype=torch.long).to(self.device)
         self.num_relations = 1
 
-        # Action space: key sizing parameters (W_M1, L_M1, W_M3, L_M3,
-        #               M_pass, W_M15, W_Mdirect, W_MCP)
+        # Action space: 9 sizing parameters
+        # W_M3 and W_M4 are independent: W_M4 > W_M3 corrects SKY130 OTA offset
         self.action_space_low = np.array([
             1.0,   # W_M1: OTA diff pair width (µm)
             0.5,   # L_M1: OTA diff pair length (µm)
-            2.0,   # W_M3: OTA load width (µm)
+            2.0,   # W_M3: OTA PMOS load (diode side, µm)
+            2.0,   # W_M4: OTA PMOS load (output side, µm) — W4>W3 corrects DC offset
             0.5,   # L_M3: OTA load length (µm)
             90,    # M_pass: pass device multiplicity
-            1.0,   # W_M15: fast loop NMOS (µm)
+            0.5,   # W_M15: fast loop NMOS (µm)
             1.0,   # W_Mdirect: OTA→Vcp direct NMOS (µm)
             10.0,  # W_MCP: CC-CP switch width (µm)
         ])
@@ -233,10 +234,11 @@ class GraphInverterLDO:
             20.0,  # W_M1
             2.0,   # L_M1
             40.0,  # W_M3
+            40.0,  # W_M4
             2.0,   # L_M3
             360,   # M_pass
             10.0,  # W_M15
-            20.0,  # W_Mdirect
+            30.0,  # W_Mdirect
             40.0,  # W_MCP
         ])
 
@@ -249,7 +251,7 @@ class GraphInverterLDO:
         self.Vout_reg_err_target = 0.02   # max 2% regulation error (±16mV)
         self.Vout_min_target = 0.64       # undershoot floor (V)
         self.Vout_max_target = 0.967      # overshoot ceiling (V)
-        self.ts_target = 500e-9           # recovery time (s)
+        self.tr_target = 50e-9            # response time target (s) — paper: 9.87ns, spec: <50ns
         self.load_reg_target = 20e-3      # load regulation (V)
         self.line_reg_target = 10e-3      # line regulation (V)
         self.Iq_target = 1e-3             # quiescent current (A)

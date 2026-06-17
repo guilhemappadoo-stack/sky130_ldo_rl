@@ -1,0 +1,12 @@
+** Quick analysis: startup only (2us), mesure Vout_ss
+.OPTIONS itl1=500 itl2=200 itl4=300
+
+tran 1n 2u uic
+echo "=== Startup termine ==="
+meas tran Vout_ss  AVG v(Vout) from=500n to=1u
+meas tran Vcp_ss   AVG v(xinverter_ldo.Vcp) from=500n to=1u
+echo "Vout_ss:"
+print Vout_ss
+echo "Vcp_ss:"
+print Vcp_ss
+echo "=> Target: Vout_ss ~ 0.806V"

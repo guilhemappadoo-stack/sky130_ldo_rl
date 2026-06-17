@@ -1,0 +1,123 @@
+** Testbench: Amplificateur Inverseur CMOS (MI1 PMOS + MI2 NMOS)
+** SKY130 130nm
+**
+** Principe: l'inverseur CMOS opère comme amplificateur dans sa
+**           région de transition (les deux transistors en saturation)
+** Gain: Av = -(Gm_MI1 + Gm_MI2) * (ro_MI1 || ro_MI2)
+**
+** Parametres cles:
+**   Vsup  : alimentation de l'inverseur (~ Vinv_sup du circuit de biais)
+**            Non directement a Vdd pour limiter la consommation (supply insensitivity)
+**   Vbias_inv: point de repos de Vin pour que les deux transistors soient en saturation
+**
+** Test:
+**   1. Trouver Vinv_sup correct (fourni par le circuit de biais supply-insensitive)
+**   2. Sweep Vin autour du point de transition => verifier gain eleve
+**   3. AC gain au point de repos
+
+**** SUPPLY ****
+Vdd Vdd GND dc 1.8
+
+**** ALIMENTATION DE L'INVERSEUR (Vsup ~ Vdd - 2*Vgs_nmos ~ 0.8-1.0V) ****
+* Dans le LDO, Vsup est fourni par le circuit de biais supply-insensitive
+* Pour le test seul, on fixe Vsup a une valeur typique
+Vsup Vsup GND dc Vsup_val
+
+**** ENTREE DE L'INVERSEUR ****
+Vin_src Vin GND dc Vin_op
+
+**** AMPLIFICATEUR INVERSEUR ****
+xinv Vsup Vin Vamp GND inv_amplifier
+
+**** CHARGE (sortie de l'inverseur = entree du circuit transitoire) ****
+* Haute impedance: entree de grille transistors M12-M16
+Rout Vamp GND 10Meg
+Cout Vamp GND 50f
+
+**** PROCESS CORNER ****
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt/specialized_cells.spice
+
+**** SIMULATIONS ****
+.control
+save all
+.options savecurrents itl1=500 itl2=200 itl4=300
+set filetype=ascii
+set units=degrees
+
+* 1. Caracteristique VTC (Voltage Transfer Curve)
+*    Sweep Vin de 0 a Vsup_val (valeur numerique)
+dc Vin_src 0 1.2 0.005
+wrdata inv_amp_tb_vtc v(Vamp)
+echo "=== VTC terminee, voir inv_amp_tb_vtc ==="
+
+* 2. DC OP au point de repos (Vin = Vswitch estime ~ 0.55V)
+*    Le point de repos exact est trouve par la VTC (Vout=Vsup/2)
+alter @Vin_src[dc]=0.56
+op
+echo "=== DC OP: Vin=0.55V (estime Vswitch) ==="
+print v(Vamp) v(Vin) v(Vsup)
+echo "=> Attendu: Vamp ~ 0.6V (les deux transistors en saturation)"
+
+* 3. Gain AC au point de repos
+alter @Vin_src[acmag]=1
+ac dec 20 1 1G
+wrdata inv_amp_tb_ac vdb(Vamp) vp(Vamp)
+let Av_dc = vdb(Vamp)[0]
+echo "=== Gain AC ==="
+echo "Gain inverseur DC (dB):"
+print Av_dc
+echo "=> Attendu: > 20 dB"
+
+* 4. Courant quiescent au point de repos
+alter @Vin_src[acmag]=0
+op
+echo "Courant quiescent Iq:"
+print i(Vsup)
+echo "=> Attendu: ~ quelques uA"
+
+.endc
+
+.include inv_amp_tb_vars.spice
+
+**===========================================================**
+**  SUBCIRCUIT: AMPLIFICATEUR INVERSEUR CMOS
+**===========================================================**
+**
+**  MI1 (PMOS): source=Vsup, gate=Vin, drain=Vamp
+**  MI2 (NMOS): source=GND,  gate=Vin, drain=Vamp
+**
+**  Gain dans la region de transition:
+**    Av = -(Gm_MI1+Gm_MI2) * (ro_MI1||ro_MI2)
+**
+**  Condition de saturation simultanee:
+**    PMOS: Vin < Vsup - |Vtp| = Vsup - 0.5
+**    NMOS: Vin > Vtn = 0.5V
+**    => Plage: 0.5V < Vin < Vsup - 0.5V
+**    => Vsup > 1.0V minimum pour avoir une plage de gain
+**
+**  Sizing: W_MI1 ~ 2*W_MI2 pour compenser un/up
+**          W large pour fort Gm => gain eleve et reponse rapide
+**
+.subckt inv_amplifier Vsup Vin Vout GND
+
+** MI1: PMOS (source haut = Vsup)
+XMI1 Vout Vin Vsup Vsup sky130_fd_pr__pfet_01v8 L=L_MI1 W=W_MI1 nf=1
++ ad='W_MI1*0.29' as='W_MI1*0.29'
++ pd='2*(W_MI1+0.29)' ps='2*(W_MI1+0.29)'
++ nrd='0.29/W_MI1' nrs='0.29/W_MI1' sa=0 sb=0 sd=0 mult=1 m=1
+
+** MI2: NMOS (source bas = GND)
+XMI2 Vout Vin GND GND sky130_fd_pr__nfet_01v8 L=L_MI2 W=W_MI2 nf=1
++ ad='W_MI2*0.29' as='W_MI2*0.29'
++ pd='2*(W_MI2+0.29)' ps='2*(W_MI2+0.29)'
++ nrd='0.29/W_MI2' nrs='0.29/W_MI2' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends inv_amplifier
+
+.GLOBAL GND
+.end

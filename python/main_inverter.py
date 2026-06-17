@@ -13,6 +13,8 @@ import numpy as np
 import os
 import pickle
 
+from utils import ActionNormalizer
+
 import gymnasium as gym
 from gymnasium.envs.registration import register
 
@@ -46,14 +48,14 @@ register(
 
 env = gym.make(env_id)
 
-# Training hyperparameters
-num_steps            = 2000    # total environment steps
-memory_size          = 10000
-batch_size           = 32
-noise_sigma          = 1.5
+# Training hyperparameters (alignés sur le papier SKY130, Fig.5a)
+num_steps            = 10000   # total environment steps (papier SKY130)
+memory_size          = 100000
+batch_size           = 128
+noise_sigma          = 2.0
 noise_sigma_min      = 0.1
-noise_sigma_decay    = 0.999
-initial_random_steps = 200
+noise_sigma_decay    = 0.997   # sigma~0.1 atteint vers step 4500
+initial_random_steps = 1000
 noise_type           = 'uniform'
 
 agent = DDPGAgent(
@@ -81,15 +83,30 @@ best_reward = float(np.max(rews_buf))
 print(f"\nBest reward: {best_reward:.4f} at step {best_idx}")
 print(f"Best action: {memory.acts_buf[best_idx]}")
 
-# Replay best design
-print("\nReplaying best design...")
-env.step(memory.acts_buf[best_idx])
-
 # Save agent
 save_name = f"DDPGAgent_InverterLDO_{date}_noise={noise_type}_reward={best_reward:.2f}_MLP"
 os.makedirs('./saved_agents', exist_ok=True)
+os.makedirs('./saved_memories', exist_ok=True)
 with open(f'./saved_agents/{save_name}.pkl', 'wb') as f:
     pickle.dump(agent, f)
 
 np.save(f'./saved_memories/rews_{save_name}', rews_buf)
 print(f"Agent saved: {save_name}.pkl")
+
+# Save best sizing (denormalized physical values)
+best_action_norm = memory.acts_buf[best_idx]
+best_action_phys = ActionNormalizer(
+    action_space_low=CktGraph().action_space_low,
+    action_space_high=CktGraph().action_space_high,
+).action(best_action_norm)
+np.save(f'./saved_agents/best_sizing_{save_name}.npy', best_action_phys)
+
+param_names = ['W_M1', 'L_M1', 'W_M3', 'W_M4', 'L_M3', 'M_pass', 'W_M15', 'W_Mdirect', 'W_MCP']
+print("\nBest sizing (physical values):")
+for name, val in zip(param_names, best_action_phys):
+    print(f"  {name:12s} = {val:.4f}")
+print(f"Best sizing saved: saved_agents/best_sizing_{save_name}.npy")
+
+# Replay best design (writes vars file + prints metrics table)
+print("\nReplaying best design...")
+env.step(best_action_norm)

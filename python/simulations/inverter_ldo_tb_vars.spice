@@ -6,10 +6,11 @@
 
 **** SUPPLY / REFERENCE ****
 .param Vdd=1.8
-.param Vref=0.8
+.param Vref=0.8  ** Note: OTA SKY130, Vout_ss=0.809V avec W_M4=5.4955 IL_lo=10mA
 
 **** LOAD CURRENT PULSE ****
-.param IL_lo=1m
+** Paper: IL_lo=10mA, IL_hi=300mA. SKY130: IL_hi=100mA (pass device limite)
+.param IL_lo=10m
 .param IL_hi=100m
 .param IL_dc=10m
 .param Tstart=1u
@@ -30,12 +31,13 @@
 
 **** OTA 5T - NMOS PAIRE DIFFERENTIELLE (verifie ota_tb.spice) ****
 ** M1/M2: NMOS diff pair, L=1um pour ro grand (gain eleve)
-** M3/M4: PMOS active load, W=2*W_M1 pour compenser un/up~2
+** M3/M4: PMOS active load, W4>W3 compense offset OTA SKY130
+** W_M4=6 avec IL_lo=10mA => Vout_ss=0.809V (vs cible 0.806V, +3mV)
 ** M5: queue NMOS, meme W/L que MB1 pour miroir 1:1 => Itail=Ibias=10uA
-.param W_M1=2  L_M1=1
-.param W_M2=2  L_M2=1
-.param W_M3=4  L_M3=1
-.param W_M4=4  L_M4=1
+.param W_M1=4.9888  L_M1=1.8451
+.param W_M2=4.9888  L_M2=1.8451
+.param W_M3=5.2224  L_M3=1.9413
+.param W_M4=6  L_M4=1.9413
 .param W_M5=2  L_M5=0.5
 
 **** BIAIS SUPPLY-INSENSITIVE (verifie inv_bias_tb.spice) ****
@@ -43,7 +45,7 @@
 ** MN_ref: NMOS miroir de Ibias, W=2, L=0.5 => sinks ~10uA
 ** MN9: diode NMOS haute, W=24 (large pour compenser body effect)
 ** MN10: diode NMOS basse, W=10
-** => Vinv_sup = 2*Vgs_nmos ~ 1.33V (verifie)
+** => Vinv_sup = 2*Vgs_nmos ~ 1.12V (mesure SKY130, vs 1.33V theor)
 .param W_MP=2   L_MP=1
 .param W_MN=2   L_MN=0.5
 .param W_MN9=24
@@ -51,34 +53,32 @@
 
 **** AMPLIFICATEUR INVERSEUR (verifie inv_amp_tb.spice) ****
 ** W_MI1=2*W_MI2 pour compenser un/up~2, L=0.15um (min SKY130)
-** Vsup~1.33V, Vswitch~0.56V
+** Vsup~1.12V, Vswitch~0.56V
 .param W_MI1=6  L_MI1=0.15
 .param W_MI2=3  L_MI2=0.15
 
 **** CIRCUIT DE RENFORCEMENT TRANSITOIRE ****
-.param W_M11=2  L_M11=0.5
-.param W_M12=4  L_M12=0.5
-.param W_M13=4  L_M13=0.15
-.param W_M14=2  L_M14=0.15
-** FIX: source=GND + W=4 => feedback direct negatif, equilibre DC Vout~0.82V (vs 1.001V avant)
-.param W_M15=4  L_M15=0.15
-.param W_M16=1  L_M16=0.5  ** fast loop: W/L=2, minimal pour eviter saturation CC-CP (Rout_CCCP~1.5kOhm)
-.param W_M17=1  L_M17=0.5
+** M11: PMOS source Vn17s, reduit a W=0.5 => Vn17s plus bas => M16 Iq reduit
+** M12: PMOS level-shifter, reduit a W=2 => M12/M14 path Iq reduit
+** M13: NMOS fast pull-down, reduit a W=2 => overshoot reduit
+** M16: NMOS drain Vcp via Vn17s, reduit a W=0.5 => Iq reduit ~100uA
+.param W_M11=0.5  L_M11=0.5
+.param W_M12=2    L_M12=0.5
+.param W_M13=2    L_M13=0.15
+.param W_M14=2    L_M14=0.15
+** W=1: reduit gm_M15*Rout_cccp => M15 ne neutralise plus XMdirect
+.param W_M15=4.1402  L_M15=0.15
+.param W_M16=0.5  L_M16=0.5
+.param W_M17=1    L_M17=0.5
 
 **** CROSS-COUPLED CHARGE PUMP (verifie cccp_tb.spice) ****
-** C_CCP=2pF >> Cgate=840fF => bon boost => Vcp_ss~2.5V (verifie)
-** MCP: I/O pfet_g5v0d10v5, W=20, L=0.5, bulk=drain (anti-diode)
-** W=20 (5x vs W=4): Rds_on /5 => Rout_CC-CP /5 => tau_Vcp ~21ns (vs 104ns)
-** => Vcp atteint 2.7V en ~15ns apres load step => Vout_drop minimal
-.param W_MCP=20  L_MCP=0.5
-.param C_CCP=2p
+** C_CCP=4pF, W_MCP=30 => meilleur compromis Iq/undershoot SS corner
+.param W_MCP=38.6247  L_MCP=0.5
+.param C_CCP=4p
 
 **** PASS DEVICE (NMOS I/O, tolerant 5V) ****
-** Calcul: 100mA en triode (Vds=1V, Vgs=1.7V, Vth=0.65V, unCox=100uA/V2):
-**   Id = unCox*(W/L)*[(Vgs-Vth)*Vds - Vds^2/2] = 100e-6*(W/0.5)*0.55 = 100mA -> W=909um
-** W=10, M=270 => W_total=2700um, W/L=5400
-** M=270 (vs 90): Vcp_100mA=2.375V vs 2.889V => ΔVcp/2 => undershoot reduit
-.param W_pass=10  L_pass=0.5  nf_pass=1  M_pass=270
+** W=10, M=270 => W_total=2700um, 100mA max (SKY130 limite, vs 300mA papier)
+.param W_pass=10  L_pass=0.5  nf_pass=1  M_pass=284
 
 **** DIVISEUR RESISTIF DE FEEDBACK ****
 ** Topologie: Vout -> R1 -> Vfb -> R2 -> GND
@@ -90,9 +90,8 @@
 **** BOUCLE OTA DIRECTE SUR VCP ****
 ** XMdirect: NMOS gate=Vota, drain=Vcp, source=GND
 ** Restaure le controle DC de l'OTA sur Vcp (chemin casse depuis M15 source=GND)
-** Vota high quand Vfb>Vref => drain Vcp => Vout baisse (feedback negatif)
-** W=5 => offset 1mA: 0.883V->0.827V, load_reg=14mV, line_reg=2mV
-.param W_Mdirect=5  L_Mdirect=0.5
+** W=20 => bonne regulation DC, Vout_ss~0.809V, Iq XMdirect ~270uA
+.param W_Mdirect=5.8472  L_Mdirect=0.5
 
 **** CONDENSATEURS DE COMPENSATION ****
 .param W_C1=5  L_C1=5  M_C1=2

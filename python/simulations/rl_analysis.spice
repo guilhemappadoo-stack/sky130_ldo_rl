@@ -1,0 +1,35 @@
+** RL Training Analysis — optimised for simulation speed
+** Runs only the analyses needed for reward computation:
+**   1. Startup 2us  -> vout_ss, idd_avg, vcp_ss
+**   2. Transient 12us -> vout_under, vout_max, ts_under, vout_lo (light), vout_hi (heavy)
+** NOT included: line_reg (2x2us), PSRR (AC) — not needed for RL reward
+
+.OPTIONS itl1=500 itl2=200 itl4=300
+
+** -------------------------------------------------------
+** 1. STARTUP (light load IL_lo=10mA)
+** -------------------------------------------------------
+tran 1n 2u uic
+meas tran Vout_ss  AVG v(Vout) from=500n to=1u
+meas tran Vcp_ss   AVG v(xinverter_ldo.Vcp) from=500n to=1u
+meas tran Idd_avg  AVG i(Vdd) from=500n to=1u
+
+** -------------------------------------------------------
+** 2. TRANSIENT + LOAD REGULATION (single 12us simulation)
+**    IL pulse: 10mA -> 100mA at t=1us, stays high 10us
+**    vout_lo  = avg Vout at 10mA (0.5-1us, before step)
+**    vout_hi  = avg Vout at 100mA steady-state (9-10us)
+**    vout_under = min Vout during undershoot (1-1.5us)
+**    vout_max   = max Vout during overshoot  (1.5-2.4us)
+**    ts_under   = response time (0.75V fall -> 0.79V rise)
+** -------------------------------------------------------
+reset
+alter IL PULSE('IL_lo' 'IL_hi' 'Tstart' 'Tedge' 'Tedge' 10u 20u 0)
+tran 1n 12u uic
+
+meas tran Vout_lo    AVG v(Vout) from=500n to=1u
+meas tran Vout_under MIN v(Vout) from=1u to=1.5u
+meas tran Vout_dip   MIN v(Vout) from=1.5u to=1.8u
+meas tran Vout_max   MAX v(Vout) from=1.5u to=2.4u
+meas tran ts_under   TRIG v(Vout) VAL=0.75 FALL=1 TD=0.9u TARG v(Vout) VAL=0.79 RISE=1 TD=1u
+meas tran Vout_hi    AVG v(Vout) from=9u to=10u

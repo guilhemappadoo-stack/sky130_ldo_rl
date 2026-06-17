@@ -1,0 +1,76 @@
+** Temperature corner analysis for inverter LDO best design
+** Runs startup + transient at TEMP=-40 and TEMP=85
+** Called from: run_temp_corners.sh
+
+.OPTIONS itl1=500 itl2=200 itl4=300
+
+** -------------------------------------------------------
+** COLD CORNER: T = -40°C
+** -------------------------------------------------------
+option TEMP=-40
+
+reset
+tran 1n 2u uic
+meas tran Vout_ss_m40  AVG v(Vout) from=500n to=1u
+meas tran Idd_m40      AVG i(Vdd)  from=500n to=1u
+echo "=== T=-40C: Startup ==="
+print Vout_ss_m40
+print Idd_m40
+
+reset
+tran 1n 5u uic
+wrdata inverter_ldo_tb_load_transient_m40 v(Vout)
+meas tran Vout_under_m40 MIN v(Vout) from=1u to=1.5u
+meas tran Vout_max_m40   MAX v(Vout) from=1.5u to=2.4u
+meas tran ts_under_m40 TRIG v(Vout) VAL=0.75 FALL=1 TD=0.9u TARG v(Vout) VAL=0.79 RISE=1 TD=1u
+echo "=== T=-40C: Transient ==="
+print Vout_under_m40
+print Vout_max_m40
+print ts_under_m40
+
+reset
+alter IL PULSE('IL_lo' 'IL_hi' 'Tstart' 'Tedge' 'Tedge' 10u 20u 0)
+tran 1n 15u uic
+wrdata inverter_ldo_tb_load_reg_m40 v(Vout)
+meas tran Vout_lo_m40  AVG v(Vout) from=500n to=1u
+meas tran Vout_hi_m40  AVG v(Vout) from=9u to=10u
+echo "=== T=-40C: Load regulation ==="
+print Vout_lo_m40
+print Vout_hi_m40
+
+** -------------------------------------------------------
+** HOT CORNER: T = +85°C
+** -------------------------------------------------------
+option TEMP=85
+
+reset
+alter IL PULSE('IL_lo' 'IL_hi' 'Tstart' 'Tedge' 'Tedge' 'Thalf' 'Tperiod' 0)
+tran 1n 2u uic
+meas tran Vout_ss_p85  AVG v(Vout) from=500n to=1u
+meas tran Idd_p85      AVG i(Vdd)  from=500n to=1u
+echo "=== T=+85C: Startup ==="
+print Vout_ss_p85
+print Idd_p85
+
+reset
+tran 1n 5u uic
+wrdata inverter_ldo_tb_load_transient_p85 v(Vout)
+meas tran Vout_under_p85 MIN v(Vout) from=1u to=1.5u
+meas tran Vout_max_p85   MAX v(Vout) from=1.5u to=2.4u
+meas tran ts_under_p85 TRIG v(Vout) VAL=0.75 FALL=1 TD=0.9u TARG v(Vout) VAL=0.79 RISE=1 TD=1u
+echo "=== T=+85C: Transient ==="
+print Vout_under_p85
+print Vout_max_p85
+print ts_under_p85
+
+reset
+alter IL PULSE('IL_lo' 'IL_hi' 'Tstart' 'Tedge' 'Tedge' 10u 20u 0)
+tran 1n 15u uic
+wrdata inverter_ldo_tb_load_reg_p85 v(Vout)
+meas tran Vout_lo_p85  AVG v(Vout) from=500n to=1u
+meas tran Vout_hi_p85  AVG v(Vout) from=9u to=10u
+echo "=== T=+85C: Load regulation ==="
+print Vout_lo_p85
+print Vout_hi_p85
+
+.endc

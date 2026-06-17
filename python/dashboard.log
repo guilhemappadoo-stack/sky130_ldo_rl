@@ -1,0 +1,4 @@
+Dashboard disponible sur :
+  http://localhost:8080
+  http://127.0.1.1:8080
+Rafraîchissement auto toutes les 30s. Ctrl+C pour arrêter.

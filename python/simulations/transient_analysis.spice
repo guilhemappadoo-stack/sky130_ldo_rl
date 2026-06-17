@@ -1,0 +1,24 @@
+** Transient analysis only: startup + load step 5us
+.OPTIONS itl1=500 itl2=200 itl4=300
+
+** 1. Startup
+tran 1n 2u uic
+meas tran Vout_ss  AVG v(Vout) from=500n to=1u
+meas tran Idd_avg  AVG i(Vdd) from=500n to=1u
+echo "=== Startup ==="
+print Vout_ss
+print Idd_avg
+
+** 2. Transient step
+reset
+tran 1n 5u uic
+echo "=== Transitoire de charge ==="
+meas tran Vout_under MIN v(Vout) from=1u to=1.5u
+meas tran Vout_dip   MIN v(Vout) from=1.5u to=1.8u
+meas tran Vout_max   MAX v(Vout) from=1.5u to=2.4u
+meas tran ts_under TRIG v(Vout) VAL=0.75 FALL=1 TD=0.9u TARG v(Vout) VAL=0.79 RISE=1 TD=1u
+print Vout_under
+print Vout_dip
+print Vout_max
+print ts_under
+echo "=> Specs: Vout_under>0.64V, Vout_max<0.967V, ts_under<500ns"

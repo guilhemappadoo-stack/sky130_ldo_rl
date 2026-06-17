@@ -1,0 +1,67 @@
+
+Compatibility modes selected: hs a
+
+Warning: m=xx on .subckt line will override multiplier m hierarchy!
+
+
+Circuit: ** inverter-based capless ldo - testbench
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Warning: vclkb: no DC value, transient time 0 value used
+Warning: vclk: no DC value, transient time 0 value used
+Using transient initial conditions
+
+No. of Data Rows : 64374
+=== Startup transitoire termine ===
+vout_ss             =  1.250330e+00 from=  5.000000e-07 to=  1.000003e-06
+vcp_ss              =  2.351373e+00 from=  5.000000e-07 to=  1.000003e-06
+Vout regime etabli (0.5-1us, avant pulse):
+vout_ss = 1.250330e+00
+Vcp regime etabli:
+vcp_ss = 2.351373e+00
+=> Attendu: Vout_ss ~ 0.8V, Vcp_ss ~ 2-2.5V
+idd_avg             =  -1.339485e-03 from=  5.000000e-07 to=  1.000003e-06
+=== Courant de repos ===
+Idd total (0.5-1us, IL_lo=1mA):
+idd_avg = -1.33949e-03
+=> Iq = |Idd_avg| - IL_lo  (les deux sont negatifs en convention ngspice)
+=> Attendu: Iq < 1mA (quiescent current << IL_hi=100mA)
+Reset re-loads circuit ** inverter-based capless ldo - testbench
+
+Circuit: ** inverter-based capless ldo - testbench
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Warning: vclkb: no DC value, transient time 0 value used
+Warning: vclk: no DC value, transient time 0 value used
+Using transient initial conditions
+
+No. of Data Rows : 160411
+=== Transitoire de charge termine ===
+vout_min            =  7.402243e-01 at=  2.020115e-06
+Vout minimum (undershoot):
+vout_min = 7.402243e-01
+=> Attendu: Vout_min > 0.64V (80% de Vref)
+vout_max            =  1.357845e+00 at=  1.540608e-06
+Vout maximum (1er overshoot apres load release):
+vout_max = 1.357845e+00
+=> Attendu: Vout_max < 0.96V (120% de Vref)
+ts_under            =  4.345192e-09 targ=  1.023828e-06 trig=  1.019483e-06
+Temps de retablissement apres undershoot (0.75V fall->0.79V rise):
+ts_under = 4.345192e-09
+=> Attendu: ts_under < 500ns
+Reset re-loads circuit ** inverter-based capless ldo - testbench
+
+Circuit: ** inverter-based capless ldo - testbench
+
+option SCALE: Scale is set to 1e-06 for instance and model parameters
+Error: Only a single param - value pair supported.
+Cannot alter parameters.
+Doing analysis at TEMP = 27.000000 and TNOM = 27.000000
+
+Warning: vclkb: no DC value, transient time 0 value used
+Warning: vclk: no DC value, transient time 0 value used
+Using transient initial conditions

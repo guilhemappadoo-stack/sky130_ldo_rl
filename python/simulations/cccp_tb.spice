@@ -1,0 +1,141 @@
+** Testbench: Cross-Coupled Charge Pump (CC-CP)
+** SKY130 130nm - transistors I/O pfet_g5v0d10v5 (tolerent 5V)
+**
+** Topologie CC-CP:
+**   CCP1: plaque haute=clk,  plaque basse=Vpump1
+**   CCP2: plaque haute=clkb, plaque basse=Vpump2
+**
+**   MCP1 (PMOS): gate=Vpump2, source=Vin, drain=Vpump1  (charge CCP1)
+**   MCP2 (PMOS): gate=Vpump1, source=Vin, drain=Vpump2  (charge CCP2)
+**   MCP3 (PMOS): gate=Vpump2, source=Vpump1, drain=Vcp  (sortie phase 1)
+**   MCP4 (PMOS): gate=Vpump1, source=Vpump2, drain=Vcp  (sortie phase 2)
+**
+** Fonctionnement:
+**   Phase 1 (clk=Vin, clkb=0):  Vpump1 booste a ~2*Vin, MCP3 ON => Vcp~2*Vin
+**   Phase 2 (clk=0, clkb=Vin):  Vpump2 booste a ~2*Vin, MCP4 ON => Vcp~2*Vin
+**
+** Tensions max: Vpump1/2 ~ 2*Vin = 3.6V => transistors I/O obligatoires
+**
+** Objectif: Vcp >= Vin + Vth_nmos + Vov = 1.8 + 0.5 + 0.2 = 2.5V
+**           pour driver le NMOS pass device
+
+**** SUPPLY ****
+Vdd Vin GND dc 1.8
+
+**** HORLOGE DEUX PHASES (PULSE) ****
+* Tclk = 10ns, f = 100 MHz
+* Trise = 200ps
+Vclk  clk  GND PULSE(0 1.8 0 200p 200p 4.9n 10n 0)
+Vclkb clkb GND PULSE(1.8 0 0 200p 200p 4.9n 10n 0)
+
+**** CHARGE PUMP ****
+xcccp Vin clk clkb Vcp GND cc_charge_pump
+
+**** CHARGE DE SORTIE ****
+* Grille NMOS pass device: W=10, L=0.5, M=20
+* Cgate = M * W * L * Cox = 20 * 10 * 0.5 * 8.4fF/um2 = 840fF
+* (approximation, Cox SKY130 nfet_01v8 ~ 8.4 fF/um2)
+Cgate Vcp GND 840f
+
+**** CONDITIONS INITIALES (etat quasi-etabli a t=0) ****
+* A t=0: clk=0V (rising), clkb=1.8V (falling)
+* => On est au debut de Phase 1 (clk va monter)
+*
+* Etat correct pour debut Phase 1:
+*   - CCCP1 pre-charge: V(Vpump1)-V(clk) = 1.8V => Vpump1=1.8V (clk=0)
+*   - CCCP2 deja booste depuis Phase 2 precedente:
+*     V(Vpump2)-V(clkb) = 1.8V => Vpump2 = clkb+1.8 = 1.8+1.8 = 3.6V
+*   - Vcp : valeur intermediaire attendue ~ 2.5V
+*
+* Avec ces CI: quand clk monte, Vpump1 -> 3.6V; MCP3 ON; Vcp -> 3.0V
+* Cold start: Vc1=0 (Vpump1=clk=0V), Vc2=0 (Vpump2=clkb=1.8V), Vcp=0
+* When clkb falls to 0V: Vpump2->0V => MCP1 Vgs=-1.8V => strongly ON => charges CCCP1 from Vin
+.ic v(xcccp.Vpump1)=0 v(xcccp.Vpump2)=1.8 v(Vcp)=0
+
+**** PROCESS CORNER ****
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt/specialized_cells.spice
+
+**** SIMULATIONS ****
+.control
+save all
+.options savecurrents itl1=500 itl2=200 itl4=300
+set filetype=ascii
+set units=degrees
+
+* 1. Transitoire: demarrage et montee de Vcp
+*    Attendu: Vcp monte vers ~2*Vin = 3.6V en quelques cycles
+*    Cible min: Vcp > 2.5V (suffisant pour driver le NMOS)
+tran 100p 100n
+wrdata cccp_tb_transient v(Vcp) v(Vin) v(clk) v(xcccp.Vpump1) v(xcccp.Vpump2)
+echo "=== Transitoire termine ==="
+meas tran Vcp_max MAX v(Vcp)
+meas tran Vcp_ss  AVG v(Vcp) from=50n to=100n
+echo "Vcp max:"
+print Vcp_max
+echo "Vcp moyen (regime etabli 50-100ns):"
+print Vcp_ss
+
+.endc
+
+.include cccp_tb_vars.spice
+
+**===========================================================**
+**  SUBCIRCUIT: CC-CP CHARGE PUMP
+**===========================================================**
+** Ports: Vin clk clkb Vcp GND
+**
+** Note sur le bulk des PMOS:
+**   MCP1: bulk=Vpump1 (drain=Vpump1 => jonction drain-bulk court-circuitee => pas de diode)
+**         Phase 1: Vpump1=2Vin > Vin=source => sans fix, body diode bride a Vin+Vf=2.5V
+**   MCP2: bulk=Vpump2 (meme raison)
+**   MCP3: bulk=Vcp   (drain=Vcp => jonction drain-bulk neutre => Vcp pas decharge vers Vin)
+**   MCP4: bulk=Vcp   (meme raison)
+**   => En layout: deep n-well isole pour chaque transistor
+**
+.subckt cc_charge_pump Vin clk clkb Vcp GND
+
+** Condensateurs de pompe (ideaux pour test fonctionnel)
+** C_CCP doit etre >> Cgate pour un bon boost
+** ΔVcp/cycle ≈ Vin * C_CCP/(C_CCP + Cgate)
+CCCP1 clk  Vpump1 'C_CCP'
+CCCP2 clkb Vpump2 'C_CCP'
+
+** Paire cross-couplee (charge des condensateurs depuis Vin)
+** MCP1: gate=Vpump2, quand Vpump2<Vin => PMOS ON => charge Vpump1 depuis Vin
+**        bulk=Vpump1 => jonction drain-bulk neutralisee (pas de bride a Vin+Vf)
+XMCP1 Vpump1 Vpump2 Vin Vpump1 sky130_fd_pr__pfet_g5v0d10v5 L=L_MCP W=W_MCP nf=1
++ ad='W_MCP*0.29' as='W_MCP*0.29'
++ pd='2*(W_MCP+0.29)' ps='2*(W_MCP+0.29)'
++ nrd='0.29/W_MCP' nrs='0.29/W_MCP' sa=0 sb=0 sd=0 mult=1 m=1
+
+** MCP2: gate=Vpump1, quand Vpump1<Vin => PMOS ON => charge Vpump2 depuis Vin
+**        bulk=Vpump2 => jonction drain-bulk neutralisee
+XMCP2 Vpump2 Vpump1 Vin Vpump2 sky130_fd_pr__pfet_g5v0d10v5 L=L_MCP W=W_MCP nf=1
++ ad='W_MCP*0.29' as='W_MCP*0.29'
++ pd='2*(W_MCP+0.29)' ps='2*(W_MCP+0.29)'
++ nrd='0.29/W_MCP' nrs='0.29/W_MCP' sa=0 sb=0 sd=0 mult=1 m=1
+
+** Commutateurs de sortie (transfert vers Vcp)
+** MCP3: gate=Vpump2, source=Vpump1 (~2Vin en phase 1) => Vgs<Vtp => ON => Vcp=Vpump1
+**        bulk=Vcp => jonction drain-bulk neutralisee (Vcp pas decharge vers Vin)
+XMCP3 Vcp Vpump2 Vpump1 Vcp sky130_fd_pr__pfet_g5v0d10v5 L=L_MCP W=W_MCP nf=1
++ ad='W_MCP*0.29' as='W_MCP*0.29'
++ pd='2*(W_MCP+0.29)' ps='2*(W_MCP+0.29)'
++ nrd='0.29/W_MCP' nrs='0.29/W_MCP' sa=0 sb=0 sd=0 mult=1 m=1
+
+** MCP4: gate=Vpump1, source=Vpump2 (~2Vin en phase 2) => ON => Vcp=Vpump2
+**        bulk=Vcp => jonction drain-bulk neutralisee
+XMCP4 Vcp Vpump1 Vpump2 Vcp sky130_fd_pr__pfet_g5v0d10v5 L=L_MCP W=W_MCP nf=1
++ ad='W_MCP*0.29' as='W_MCP*0.29'
++ pd='2*(W_MCP+0.29)' ps='2*(W_MCP+0.29)'
++ nrd='0.29/W_MCP' nrs='0.29/W_MCP' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends cc_charge_pump
+
+.GLOBAL GND
+.end

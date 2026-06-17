@@ -1,0 +1,24 @@
+** Iq branch profiling
+.OPTIONS itl1=500 itl2=200 itl4=300
+
+tran 1n 2u uic
+echo "=== Iq branch profile ==="
+* Principaux noeuds internes
+meas tran Vout_ss    AVG v(Vout) from=500n to=1u
+meas tran Vota_ss    AVG v(xinverter_ldo.Vota) from=500n to=1u
+meas tran Vcp_ss     AVG v(xinverter_ldo.Vcp) from=500n to=1u
+meas tran Vn17s_ss   AVG v(xinverter_ldo.xtrans_enh.Vn17s) from=500n to=1u
+meas tran Vn12d_ss   AVG v(xinverter_ldo.xtrans_enh.Vn12d) from=500n to=1u
+meas tran Vinvsup_ss AVG v(xinverter_ldo.Vinv_sup) from=500n to=1u
+* Courant total Vdd
+meas tran Idd_avg    AVG i(Vdd) from=500n to=1u
+print Idd_avg
+print Vout_ss
+print Vota_ss
+print Vcp_ss
+print Vn17s_ss
+print Vn12d_ss
+print Vinvsup_ss
+echo "Iq = |Idd| - IL_lo(10mA)"
+echo "Sources Iq: XMdirect(Vota->Vcp->GND) + M16(Vn17s->Vcp->GND) + M15(Vout->Vcp->GND)"
+echo "           + M12(Vinv_sup->Vn12d->M14->GND) + M11(Vdd->Vn17s->M17->Vout)"

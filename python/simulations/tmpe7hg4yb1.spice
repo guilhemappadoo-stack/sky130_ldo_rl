@@ -1,0 +1,374 @@
+** Inverter-based Capless LDO - Testbench
+** Adapted from: "Ultrafast Transient Response Dynamic Low-Dropout Regulator"
+**               Maria Clara Domingues Cortes Simoes, IST Lisboa, Dec 2025
+** Original: 65nm CMOS | Adaptation: SKY130 (130nm)
+** Specs: Vin=1.8V, Vout=0.8V, Iload_max=100mA, capless
+**
+** Architecture:
+**   - Three current-mirror OTA (error amplifier, slow loop)
+**   - Inverter-based amplifier (2nd gain stage)
+**   - Supply-insensitivity biasing circuit (for inverter)
+**   - Transient enhancement circuit (fast loop)
+**   - Cross-coupled charge pump (CC-CP) with PULSE clock
+**   - NMOS pass device (MP)
+**   - Resistive feedback divider
+
+**** SUPPLY AND REFERENCES ****
+Vdd  Vdd  GND dc Vdd
+Vref Vref GND dc Vref
+
+**** CLOCK for charge pump (two opposite phases) ****
+Vclk  clk  GND PULSE(0 'Vdd' 0 Trise Trise 'Tclk/2' Tclk 0)
+Vclkb clkb GND PULSE('Vdd' 0 0 Trise Trise 'Tclk/2' Tclk 0)
+
+**** LOAD CURRENT (pulsed for transient test) ****
+IL Vout net_load dc 'IL_dc' PULSE('IL_lo' 'IL_hi' 'Tstart' 'Tedge' 'Tedge' 'Thalf' 'Tperiod' 0)
+Rdummy net_load GND 1
+
+**** TOP-LEVEL LDO INSTANTIATION ****
+* Ports: Vdd Vout Vref clk clkb GND
+xinverter_ldo Vdd Vout Vref clk clkb GND inverter_ldo
+
+**** PROCESS CORNER ****
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt/specialized_cells.spice
+
+**** CONDITIONS INITIALES (demarrage froid coherent avec clk=0/clkb=Vdd a t=0) ****
+* Convention: meme IC que cccp_tb.spice (cold start verifie)
+*   clk=0 => Vpump1=0 (CCCP1 decharge, sera booste a Vdd quand clk monte)
+*   clkb=Vdd => Vpump2=Vdd (CCCP2 decharge, tombera a 0 quand clkb tombe)
+* Vout=0 => demarrage froid, Vcp monte en ~5 cycles de 1GHz
+* Vinv_sup: se stabilise rapidement (bias circuit pre-charge)
+* Vota/Vamp: OTA sans entree valide (Vfb=0<Vref) => Vota=0, Vamp=Vinv_sup (inverseur sature haut)
+.ic v(Vout)=0
++ v(xinverter_ldo.Vcp1)=0
++ v(xinverter_ldo.Vcp)=0
++ v(xinverter_ldo.Vinv_sup)=1.33
++ v(xinverter_ldo.Vota)=0
++ v(xinverter_ldo.Vamp)=1.33
++ v(xinverter_ldo.xcc_cp.Vpump1)=0
++ v(xinverter_ldo.xcc_cp.Vpump2)=1.8
++ v(xinverter_ldo.xcc_cp2.Vpump1)=0
++ v(xinverter_ldo.xcc_cp2.Vpump2)=0
+
+**** CONTROL ****
+.control
+save all
+.options savecurrents itl1=500 itl2=200 itl4=300
+set filetype=ascii
+set units=degrees
+.include rl_analysis.spice
+.endc
+
+.include inverter_ldo_tb_vars.spice
+
+**===========================================================**
+**  SUBCIRCUITS                                               **
+**===========================================================**
+
+** -----------------------------------------------------------
+** TOP-LEVEL LDO
+** Ports: Vdd Vout Vref clk clkb GND
+** -----------------------------------------------------------
+.subckt inverter_ldo Vdd Vout Vref clk clkb GND
+
+* Internal nodes:
+*   Vbias     : OTA + bias mirrors gate voltage (~0.76V)
+*   Vfb       : Feedback voltage from resistive divider
+*   Vota      : OTA output -> input de l'inverseur (boucle lente)
+*   Vinv_sup  : Supply supply-insensitif de l'inverseur (~1.33V)
+*   Vamp      : Sortie de l'inverseur -> entree transient_enh
+*   Vcp1      : Sortie 1er etage CC-CP (~2.5V)
+*   Vcp       : Sortie 2e etage CC-CP -> grille pass device (~3.8V oc)
+* Signal path (papier): Vfb -> OTA -> Vota -> inv_amplifier -> Vamp
+*                       -> transient_enh -> Vcp -> CC-CP -> XMP -> Vout
+
+* ---- Bias current generator ----
+xbias Vdd Vbias GND bias_gen
+
+* ---- Feedback resistive divider ----
+* Vfb = Vout * R2/(R1+R2) ; Vout_reg = Vref*(1+R1/R2)
+* R1~2kOhm, R2~286kOhm => Vout_reg ~ 0.806V
+xR1 Vout Vfb GND sky130_fd_pr__res_high_po_0p35 L=L_R1 mult=M_R1 m=M_R1
+xR2 Vfb GND GND sky130_fd_pr__res_high_po_0p35 L=L_R2 mult=M_R2 m=M_R2
+
+* ---- OTA (5T: NMOS diff pair + PMOS active load + NMOS tail) ----
+* Vinp=Vfb (non-inv), Vinm=Vref (inv): Vota monte quand Vfb > Vref
+xota Vdd Vfb Vref Vbias Vota GND ota_cm
+* Ccomp: pole dominant sur Vota pour stabilite boucle lente
+Ccomp Vota GND 100f
+
+* ---- Supply-insensitive biasing pour l'inverseur ----
+* Genere Vinv_sup = 2*Vgs_nmos ~ 1.33V independamment de Vdd (verifie inv_bias_tb.spice)
+* MB7+MB8 (PMOS miroir) + MN9+MN10 (2 NMOS diodes) => tension fixe sur Vsup inverseur
+xinv_bias Vdd Vbias Vinv_sup GND inv_bias_circuit
+
+* ---- Inverseur 2e etage de gain ----
+* MI1 (PMOS W=6/L=0.15) + MI2 (NMOS W=3/L=0.15) alimente par Vinv_sup
+* Vswitch ~ 0.56V (verifie inv_amp_tb.spice), Av ~ -10 (gain modere SKY130 130nm)
+* OTA positionne Vota ~ Vswitch pour maintenir l'inverseur en region de transition
+xinv_amp Vinv_sup Vota Vamp GND inv_amplifier
+
+* ---- Circuit de renforcement transitoire (fast loop) ----
+* Remplace l'ancien chemin simplifie Cfe + Mn_ctrl
+* M12 (PMOS level-shifter) + M13-M17 + C3 + C4 (verifie section 2.2 du papier)
+* Vamp -> transient_enh -> controle Vcp (grille pass device)
+* Fast loop: Vout chute -> M17 source monte -> M16 se coupe -> Vcp monte -> Vout remonte
+* Slow loop: OTA -> inverseur -> M12 -> M15 -> limite la montee de Vcp
+xtrans_enh Vdd Vout Vamp Vinv_sup Vbias Vcp GND transient_enh
+
+* ---- Boucle OTA directe sur Vcp (restaure le controle DC de l'OTA) ----
+* Vota monte quand Vfb > Vref (Vout trop haut) -> XMdirect draine plus de Vcp
+* -> Vcp baisse -> Vgs_pass baisse -> courant baisse -> Vout baisse (feedback negatif)
+* W=0.5 L=0.5 => petit courant supplementaire, ne perturbe pas la boucle rapide
+XMdirect Vcp Vota GND GND sky130_fd_pr__nfet_01v8 L=L_Mdirect W=W_Mdirect nf=1
++ ad='W_Mdirect*0.29' as='W_Mdirect*0.29' pd='2*(W_Mdirect+0.29)' ps='2*(W_Mdirect+0.29)'
++ nrd='0.29/W_Mdirect' nrs='0.29/W_Mdirect' sa=0 sb=0 sd=0 mult=1 m=1
+
+* ---- CC-CP 2 etages cascades ----
+* Stage 1: Vdd(1.8V) -> Vcp1 ~2.5V
+* Stage 2: Vcp1(2.5V) -> Vcp ~3.8V (oc); en regime: Vcp ajuste par transient_enh
+xcc_cp  Vdd  clk clkb Vcp1 GND cc_charge_pump
+Cstab1 Vcp1 GND 1p
+xcc_cp2 Vcp1 clk clkb Vcp  GND cc_charge_pump
+
+* ---- Cout: condensateur on-chip sur Vout (stabilisation transitoire) ----
+* 20pF => C_total_Vout ~ 23.5pF -> chute/cycle clock: 88mA*10ns/23.5pF = 37mV/cycle (vs 251mV sans Cout)
+* vout_min attendu: 0.83 - 5*37mV ~ 0.645V (juste au-dessus de 0.64V target)
+Cout Vout GND 20p
+
+* ---- NMOS Pass Device MP (source follower) ----
+* Gate=Vcp (charge pump, boosted > Vdd), Drain=Vdd, Source=Vout, Bulk=GND
+* Vgs = Vcp - Vout; pour Vout=0.8V, Vcp=2.3V => Vgs=1.5V >> Vth~0.65V => ON
+* FIX: drain=Vdd (1er port), source=Vout (3e port) - NMOS source follower
+XMP Vdd Vcp Vout GND sky130_fd_pr__nfet_g5v0d10v5 L=L_pass W=W_pass nf=nf_pass
++ ad='int((nf_pass+1)/2) * W_pass/nf_pass * 0.29'
++ as='int((nf_pass+2)/2) * W_pass/nf_pass * 0.29'
++ pd='2*int((nf_pass+1)/2) * (W_pass/nf_pass + 0.29)'
++ ps='2*int((nf_pass+2)/2) * (W_pass/nf_pass + 0.29)'
++ nrd='0.29 / W_pass' nrs='0.29 / W_pass' sa=0 sb=0 sd=0
++ mult=M_pass m=M_pass
+
+.ends inverter_ldo
+
+
+** -----------------------------------------------------------
+** BIAS CURRENT GENERATOR
+** Generates Vbias from Ibias reference
+** Ports: Vdd Vbias GND
+** -----------------------------------------------------------
+.subckt bias_gen Vdd Vbias GND
+
+* Ibias source (ideal for now - replace with bandgap reference)
+Ibias Vdd Vbias dc Ibias
+
+* MB1: diode-connected NMOS sets Vbias
+XMB1 Vbias Vbias GND GND sky130_fd_pr__nfet_01v8 L=L_MB1 W=W_MB1 nf=1
++ ad='W_MB1*0.29' as='W_MB1*0.29' pd='2*(W_MB1+0.29)' ps='2*(W_MB1+0.29)'
++ nrd='0.29/W_MB1' nrs='0.29/W_MB1' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends bias_gen
+
+
+** -----------------------------------------------------------
+** OTA 5T - NMOS PAIRE DIFFERENTIELLE (VERIFIE ota_tb.spice)
+** Topologie: NMOS diff pair (M1,M2) + PMOS active load (M3,M4) + NMOS queue (M5)
+** Ports: Vdd Vinp Vinm Vbias Vout GND
+** Vinp=Vfb (non-inverseur), Vinm=Vref (inverseur)
+** Vout monte quand Vfb > Vref
+** -----------------------------------------------------------
+.subckt ota_cm Vdd Vinp Vinm Vbias Vout GND
+
+* M1, M2: paire differentielle NMOS
+XM1 Vd1  Vinp Vtail GND sky130_fd_pr__nfet_01v8 L=L_M1 W=W_M1 nf=1
++ ad='W_M1*0.29' as='W_M1*0.29' pd='2*(W_M1+0.29)' ps='2*(W_M1+0.29)'
++ nrd='0.29/W_M1' nrs='0.29/W_M1' sa=0 sb=0 sd=0 mult=1 m=1
+
+XM2 Vout Vinm Vtail GND sky130_fd_pr__nfet_01v8 L=L_M2 W=W_M2 nf=1
++ ad='W_M2*0.29' as='W_M2*0.29' pd='2*(W_M2+0.29)' ps='2*(W_M2+0.29)'
++ nrd='0.29/W_M2' nrs='0.29/W_M2' sa=0 sb=0 sd=0 mult=1 m=1
+
+* M3, M4: charge active PMOS (miroir)
+XM3 Vd1  Vd1  Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_M3 W=W_M3 nf=1
++ ad='W_M3*0.29' as='W_M3*0.29' pd='2*(W_M3+0.29)' ps='2*(W_M3+0.29)'
++ nrd='0.29/W_M3' nrs='0.29/W_M3' sa=0 sb=0 sd=0 mult=1 m=1
+
+XM4 Vout Vd1  Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_M4 W=W_M4 nf=1
++ ad='W_M4*0.29' as='W_M4*0.29' pd='2*(W_M4+0.29)' ps='2*(W_M4+0.29)'
++ nrd='0.29/W_M4' nrs='0.29/W_M4' sa=0 sb=0 sd=0 mult=1 m=1
+
+* M5: source de courant queue NMOS (miroir de MB1 via Vbias)
+XM5 Vtail Vbias GND GND sky130_fd_pr__nfet_01v8 L=L_M5 W=W_M5 nf=1
++ ad='W_M5*0.29' as='W_M5*0.29' pd='2*(W_M5+0.29)' ps='2*(W_M5+0.29)'
++ nrd='0.29/W_M5' nrs='0.29/W_M5' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends ota_cm
+
+
+** -----------------------------------------------------------
+** BIAIS SUPPLY-INSENSITIVE POUR INVERSEUR (VERIFIE inv_bias_tb.spice)
+** Genere Vinv_sup = 2*Vgs_nmos ~ 1.3V independamment de Vdd
+** Ports: Vdd Vbias Vinv_sup GND
+**
+** Branche 1: MP_ref (PMOS diode) + MN_ref (NMOS miroir) => fixe Vp_bias
+** Branche 2: MP2 (PMOS miroir, g=Vp_bias) + MN9+MN10 (2 NMOS diodes) => Vinv_sup
+** -----------------------------------------------------------
+.subckt inv_bias_circuit Vdd Vbias Vinv_sup GND
+
+* Branche 1: reference PMOS
+XMP_ref Vp_bias Vp_bias Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_MP W=W_MP nf=1
++ ad='W_MP*0.29' as='W_MP*0.29' pd='2*(W_MP+0.29)' ps='2*(W_MP+0.29)'
++ nrd='0.29/W_MP' nrs='0.29/W_MP' sa=0 sb=0 sd=0 mult=1 m=1
+
+XMN_ref Vp_bias Vbias GND GND sky130_fd_pr__nfet_01v8 L=L_MN W=W_MN nf=1
++ ad='W_MN*0.29' as='W_MN*0.29' pd='2*(W_MN+0.29)' ps='2*(W_MN+0.29)'
++ nrd='0.29/W_MN' nrs='0.29/W_MN' sa=0 sb=0 sd=0 mult=1 m=1
+
+* Branche 2: generateur 2*Vgs
+XMP2 Vinv_sup Vp_bias Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_MP W=W_MP nf=1
++ ad='W_MP*0.29' as='W_MP*0.29' pd='2*(W_MP+0.29)' ps='2*(W_MP+0.29)'
++ nrd='0.29/W_MP' nrs='0.29/W_MP' sa=0 sb=0 sd=0 mult=1 m=1
+
+* MN9: diode NMOS haute (body effect compense par W_MN9 grand)
+XMN9 Vinv_sup Vinv_sup Vmid GND sky130_fd_pr__nfet_01v8 L=L_MN W=W_MN9 nf=1
++ ad='W_MN9*0.29' as='W_MN9*0.29' pd='2*(W_MN9+0.29)' ps='2*(W_MN9+0.29)'
++ nrd='0.29/W_MN9' nrs='0.29/W_MN9' sa=0 sb=0 sd=0 mult=1 m=1
+
+* MN10: diode NMOS basse
+XMN10 Vmid Vmid GND GND sky130_fd_pr__nfet_01v8 L=L_MN W=W_MN10 nf=1
++ ad='W_MN10*0.29' as='W_MN10*0.29' pd='2*(W_MN10+0.29)' ps='2*(W_MN10+0.29)'
++ nrd='0.29/W_MN10' nrs='0.29/W_MN10' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends inv_bias_circuit
+
+
+** -----------------------------------------------------------
+** CMOS INVERTER-BASED AMPLIFIER
+** MI1 (PMOS) + MI2 (NMOS) operating in saturation at bias point
+** Ports: Vsup Vin Vout GND
+** -----------------------------------------------------------
+.subckt inv_amplifier Vsup Vin Vout GND
+
+XMI1 Vout Vin Vsup Vsup sky130_fd_pr__pfet_01v8 L=L_MI1 W=W_MI1 nf=1
++ ad='W_MI1*0.29' as='W_MI1*0.29' pd='2*(W_MI1+0.29)' ps='2*(W_MI1+0.29)'
++ nrd='0.29/W_MI1' nrs='0.29/W_MI1' sa=0 sb=0 sd=0 mult=1 m=1
+
+XMI2 Vout Vin GND GND sky130_fd_pr__nfet_01v8 L=L_MI2 W=W_MI2 nf=1
++ ad='W_MI2*0.29' as='W_MI2*0.29' pd='2*(W_MI2+0.29)' ps='2*(W_MI2+0.29)'
++ nrd='0.29/W_MI2' nrs='0.29/W_MI2' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends inv_amplifier
+
+
+** -----------------------------------------------------------
+** TRANSIENT ENHANCEMENT CIRCUIT (fast loop)
+** Ports: Vdd Vout Vamp Vinv_sup Vbias Vcp GND
+** Key transistors: M11-M17, C3, C4
+** M12: level shifter (PMOS)
+** M13: fast loop NMOS pull-down
+** M14, M16: NMOS gate clamp
+** M15: NMOS clamp protection
+** M17: diode-connected NMOS (scaled version of pass device)
+** MP: actual pass device driven by Vcp
+** -----------------------------------------------------------
+.subckt transient_enh Vdd Vout Vamp Vinv_sup Vbias Vcp GND
+
+* M17: diode-connected NMOS (scaled replica of pass device)
+* Its source monitors Vout behavior -> used in fast loop
+XM17 Vn17s Vn17s Vout GND sky130_fd_pr__nfet_01v8 L=L_M17 W=W_M17 nf=1
++ ad='W_M17*0.29' as='W_M17*0.29' pd='2*(W_M17+0.29)' ps='2*(W_M17+0.29)'
++ nrd='0.29/W_M17' nrs='0.29/W_M17' sa=0 sb=0 sd=0 mult=1 m=1
+
+* M11: PMOS current source from Vdd to M17
+XM11 Vn17s Vbias Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_M11 W=W_M11 nf=1
++ ad='W_M11*0.29' as='W_M11*0.29' pd='2*(W_M11+0.29)' ps='2*(W_M11+0.29)'
++ nrd='0.29/W_M11' nrs='0.29/W_M11' sa=0 sb=0 sd=0 mult=1 m=1
+
+* C3: condensateur couplage Vout vers boucle rapide
+* C = 3*3*2*2fF = 36fF. Ajout R_c3 pour chemin DC (evite noeud flottant)
+C3 Vout Vn_c3 36f
+R_c3 Vn_c3 GND 10Meg
+
+* M12: PMOS level shifter - gate=Vamp (signal), source=Vinv_sup (fixed rail)
+* ON quand Vamp < Vinv_sup - |Vtp| ~ 0.93V (i.e. Vout en overshoot -> Vamp bas)
+* FIX: gate et source etaient inverses -> M12 toujours OFF -> boucle lente coupee
+XM12 Vn12d Vamp Vinv_sup Vinv_sup sky130_fd_pr__pfet_01v8 L=L_M12 W=W_M12 nf=1
++ ad='W_M12*0.29' as='W_M12*0.29' pd='2*(W_M12+0.29)' ps='2*(W_M12+0.29)'
++ nrd='0.29/W_M12' nrs='0.29/W_M12' sa=0 sb=0 sd=0 mult=1 m=1
+
+* M16: NMOS driven by M17 source (Vn17s)
+XM16 Vcp Vn17s GND GND sky130_fd_pr__nfet_01v8 L=L_M16 W=W_M16 nf=1
++ ad='W_M16*0.29' as='W_M16*0.29' pd='2*(W_M16+0.29)' ps='2*(W_M16+0.29)'
++ nrd='0.29/W_M16' nrs='0.29/W_M16' sa=0 sb=0 sd=0 mult=1 m=1
+
+* M14: NMOS driven by M17 source
+XM14 Vn12d Vn17s GND GND sky130_fd_pr__nfet_01v8 L=L_M14 W=W_M14 nf=1
++ ad='W_M14*0.29' as='W_M14*0.29' pd='2*(W_M14+0.29)' ps='2*(W_M14+0.29)'
++ nrd='0.29/W_M14' nrs='0.29/W_M14' sa=0 sb=0 sd=0 mult=1 m=1
+
+* M15: NMOS drain de Vcp, gate=Vout, source=GND
+* FIX: source=GND (pas Vn12d) => feedback direct negatif: Vout monte -> drain Vcp plus fort -> Vout baisse
+* Elimine la contre-reaction positive de M12 (quand Vamp=0, M12 montait Vn12d -> coupait M15 -> Vcp restait haut)
+XM15 Vcp Vout GND GND sky130_fd_pr__nfet_01v8 L=L_M15 W=W_M15 nf=1
++ ad='W_M15*0.29' as='W_M15*0.29' pd='2*(W_M15+0.29)' ps='2*(W_M15+0.29)'
++ nrd='0.29/W_M15' nrs='0.29/W_M15' sa=0 sb=0 sd=0 mult=1 m=1
+
+* M13: NMOS fast pull-down path
+XM13 Vcp Vn_c3 GND GND sky130_fd_pr__nfet_01v8 L=L_M13 W=W_M13 nf=1
++ ad='W_M13*0.29' as='W_M13*0.29' pd='2*(W_M13+0.29)' ps='2*(W_M13+0.29)'
++ nrd='0.29/W_M13' nrs='0.29/W_M13' sa=0 sb=0 sd=0 mult=1 m=1
+
+* C4: condensateur a Vcp (grille pass device) pour stabilite
+* C = 10*10*5*2fF = 1pF
+C4 Vcp GND 1p
+
+.ends transient_enh
+
+
+** -----------------------------------------------------------
+** CROSS-COUPLED CHARGE PUMP (CC-CP)
+** Boosts Vcp up to ~2*Vin to drive NMOS gate above Vin
+** Ports: Vin clk clkb Vcp GND
+** Transistors: MCP1-MCP4 (I/O for high-voltage tolerance)
+** Capacitors: CCP1, CCP2
+** -----------------------------------------------------------
+** -----------------------------------------------------------
+** CROSS-COUPLED CHARGE PUMP (VERIFIE cccp_tb.spice)
+** Boost Vcp ~ 2*Vin pour driver le NMOS pass device
+** Condensateurs ideaux (cap_mim cause des problemes d'IC)
+** Bulk de chaque transistor = noeud drain pour eviter diode de corps
+** Ports: Vin clk clkb Vcp GND
+** -----------------------------------------------------------
+.subckt cc_charge_pump Vin clk clkb Vcp GND
+
+* Condensateurs de pompe (ideaux)
+CCCP1 clk  Vpump1 'C_CCP'
+CCCP2 clkb Vpump2 'C_CCP'
+
+* MCP1/MCP2: paire cross-couplee (recharge depuis Vin)
+* bulk=Vpump1/2 => evite conduction de la diode drain-bulk lors du boost
+XMCP1 Vpump1 Vpump2 Vin Vpump1 sky130_fd_pr__pfet_g5v0d10v5 L=L_MCP W=W_MCP nf=1
++ ad='W_MCP*0.29' as='W_MCP*0.29' pd='2*(W_MCP+0.29)' ps='2*(W_MCP+0.29)'
++ nrd='0.29/W_MCP' nrs='0.29/W_MCP' sa=0 sb=0 sd=0 mult=1 m=1
+
+XMCP2 Vpump2 Vpump1 Vin Vpump2 sky130_fd_pr__pfet_g5v0d10v5 L=L_MCP W=W_MCP nf=1
++ ad='W_MCP*0.29' as='W_MCP*0.29' pd='2*(W_MCP+0.29)' ps='2*(W_MCP+0.29)'
++ nrd='0.29/W_MCP' nrs='0.29/W_MCP' sa=0 sb=0 sd=0 mult=1 m=1
+
+* MCP3/MCP4: commutateurs de sortie vers Vcp
+* bulk=Vcp => evite decharge de Vcp vers Vin par diode de corps
+XMCP3 Vcp Vpump2 Vpump1 Vcp sky130_fd_pr__pfet_g5v0d10v5 L=L_MCP W=W_MCP nf=1
++ ad='W_MCP*0.29' as='W_MCP*0.29' pd='2*(W_MCP+0.29)' ps='2*(W_MCP+0.29)'
++ nrd='0.29/W_MCP' nrs='0.29/W_MCP' sa=0 sb=0 sd=0 mult=1 m=1
+
+XMCP4 Vcp Vpump1 Vpump2 Vcp sky130_fd_pr__pfet_g5v0d10v5 L=L_MCP W=W_MCP nf=1
++ ad='W_MCP*0.29' as='W_MCP*0.29' pd='2*(W_MCP+0.29)' ps='2*(W_MCP+0.29)'
++ nrd='0.29/W_MCP' nrs='0.29/W_MCP' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends cc_charge_pump
+
+**.ends

@@ -1,0 +1,128 @@
+** Testbench: Circuit de biais supply-insensitive pour inverseur CMOS
+** SKY130 130nm
+**
+** But: generer Vinv_sup ~ 2*Vgs_nmos ~ 1.3V, insensible a Vdd
+**
+** Topologie:
+**
+**   Branche 1 - Reference PMOS (genere Vp_bias):
+**     Vdd --> MP_ref(PMOS diode) --> Vp_bias --> MN_ref(NMOS miroir, g=Vbias) --> GND
+**     => Vp_bias = Vdd - |Vgs_MP_ref|  (PMOS diode-connecte)
+**
+**   Branche 2 - Generateur 2*Vgs (genere Vinv_sup):
+**     Vdd --> MP2(PMOS miroir, g=Vp_bias) --> Vinv_sup --> MN9(NMOS diode) --> Vmid --> MN10(NMOS diode) --> GND
+**     => Vinv_sup = Vgs_MN9 + Vgs_MN10 = 2*Vgs_nmos ~ 1.3V
+**
+**   Insensibilite a Vdd: le courant est fixe par Vbias (bandgap-like via miroir NMOS),
+**   Vinv_sup depend de Vgs (tracking Vth process), pas de Vdd.
+**
+** Objectif: Vinv_sup ~ 1.2-1.3V
+
+**** SUPPLY ****
+Vdd Vdd GND dc 1.8
+
+**** BIAIS PRINCIPAL (depuis le circuit OTA - reproduit ici) ****
+* MB1: NMOS diode-connecte, fixe Vbias tel que I=Ibias avec L=0.5, W=2
+XMB1 Vbias Vbias GND GND sky130_fd_pr__nfet_01v8 L=0.5 W=2 nf=1
++ ad='2*0.29' as='2*0.29' pd='2*(2+0.29)' ps='2*(2+0.29)'
++ nrd='0.29/2' nrs='0.29/2' sa=0 sb=0 sd=0 mult=1 m=1
+Ibias_src Vdd Vbias dc 10u
+
+**** CIRCUIT DE BIAIS INVERSEUR ****
+xinv_bias Vdd Vbias Vinv_sup GND inv_bias_circuit
+
+**** CHARGE DE TEST (haute impedance, simule entree inverseur) ****
+Rload Vinv_sup GND 1Meg
+Cload Vinv_sup GND 10f
+
+**** PROCESS CORNER ****
+.param mc_mm_switch=0
+.param mc_pr_switch=0
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/r+c/res_typical__cap_typical__lin.spice
+.include /usr/local/share/pdk/sky130A/libs.tech/ngspice/corners/tt/specialized_cells.spice
+
+**** SIMULATIONS ****
+.control
+save all
+.options savecurrents itl1=500 itl2=200 itl4=300
+set filetype=ascii
+set units=degrees
+
+* 1. DC OP: verifier que Vinv_sup ~ 1.2-1.3V
+op
+echo "=== DC OP ==="
+print v(Vinv_sup) v(Vbias) v(xinv_bias.Vp_bias) v(xinv_bias.Vmid)
+echo "=> Attendu: Vinv_sup ~ 1.2-1.3V"
+echo "=> Vp_bias = Vdd - |Vgs_pmos| ~ 1.3V"
+echo "=> Vmid = Vgs_MN10 ~ 0.65V"
+
+* 2. Sensibilite a Vdd: sweep Vdd de 1.4V a 2.0V
+*    => Vinv_sup doit rester quasi-constant (supply-insensitive)
+dc Vdd 1.4 2.0 0.02
+wrdata inv_bias_tb_vdd_sweep v(Vinv_sup) v(Vbias)
+echo "=== Sweep Vdd termine, voir inv_bias_tb_vdd_sweep ==="
+wrdata inv_bias_tb_vdd_sweep v(Vinv_sup)
+echo "Vinv_sup[0] (Vdd=1.4V) et Vinv_sup[last] (Vdd=2.0V):"
+print v(Vinv_sup)[0]
+print v(Vinv_sup)[last]
+echo "=> Attendu: variation < 50mV (supply rejection > 12x)"
+
+.endc
+
+.include inv_bias_tb_vars.spice
+
+**===========================================================**
+**  SUBCIRCUIT: BIAIS SUPPLY-INSENSITIVE POUR INVERSEUR
+**===========================================================**
+** Ports: Vdd Vbias Vinv_sup GND
+**
+** Branche 1: MP_ref (PMOS diode) + MN_ref (NMOS miroir)
+**   => fixe Vp_bias = Vdd - |Vgs_MP_ref|
+**
+** Branche 2: MP2 (PMOS miroir, g=Vp_bias) + MN9+MN10 (2 NMOS diodes)
+**   => Vinv_sup = Vgs_MN9 + Vgs_MN10 = 2*Vgs ~ 1.3V
+**
+.subckt inv_bias_circuit Vdd Vbias Vinv_sup GND
+
+** --- Branche 1: Reference PMOS ---
+* MP_ref: PMOS diode-connecte (drain=gate=Vp_bias, source=Vdd)
+* Etablit Vp_bias = Vdd - |Vgs_MP_ref|
+XMP_ref Vp_bias Vp_bias Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_MP W=W_MP nf=1
++ ad='W_MP*0.29' as='W_MP*0.29'
++ pd='2*(W_MP+0.29)' ps='2*(W_MP+0.29)'
++ nrd='0.29/W_MP' nrs='0.29/W_MP' sa=0 sb=0 sd=0 mult=1 m=1
+
+* MN_ref: NMOS miroir de Ibias (fixe le courant dans la branche 1)
+* drain=Vp_bias, gate=Vbias, source=GND => sinks Ibias from Vp_bias
+XMN_ref Vp_bias Vbias GND GND sky130_fd_pr__nfet_01v8 L=L_MN W=W_MN nf=1
++ ad='W_MN*0.29' as='W_MN*0.29'
++ pd='2*(W_MN+0.29)' ps='2*(W_MN+0.29)'
++ nrd='0.29/W_MN' nrs='0.29/W_MN' sa=0 sb=0 sd=0 mult=1 m=1
+
+** --- Branche 2: Generateur 2*Vgs ---
+* MP2: PMOS miroir (gate=Vp_bias, source=Vdd, drain=Vinv_sup)
+* Mirror le meme courant que branche 1 vers Vinv_sup
+XMP2 Vinv_sup Vp_bias Vdd Vdd sky130_fd_pr__pfet_01v8 L=L_MP W=W_MP nf=1
++ ad='W_MP*0.29' as='W_MP*0.29'
++ pd='2*(W_MP+0.29)' ps='2*(W_MP+0.29)'
++ nrd='0.29/W_MP' nrs='0.29/W_MP' sa=0 sb=0 sd=0 mult=1 m=1
+
+* MN9: NMOS diode (haut de la pile) => Vinv_sup = Vmid + Vgs_MN9
+*   W_MN9 > W_MN10 pour compenser le body effect (Vth_eff_MN9 > Vth0 car source=Vmid)
+XMN9 Vinv_sup Vinv_sup Vmid GND sky130_fd_pr__nfet_01v8 L=L_MN W=W_MN9 nf=1
++ ad='W_MN9*0.29' as='W_MN9*0.29'
++ pd='2*(W_MN9+0.29)' ps='2*(W_MN9+0.29)'
++ nrd='0.29/W_MN9' nrs='0.29/W_MN9' sa=0 sb=0 sd=0 mult=1 m=1
+
+* MN10: NMOS diode (bas de la pile) => Vmid = Vgs_MN10
+XMN10 Vmid Vmid GND GND sky130_fd_pr__nfet_01v8 L=L_MN W=W_MN10 nf=1
++ ad='W_MN10*0.29' as='W_MN10*0.29'
++ pd='2*(W_MN10+0.29)' ps='2*(W_MN10+0.29)'
++ nrd='0.29/W_MN10' nrs='0.29/W_MN10' sa=0 sb=0 sd=0 mult=1 m=1
+
+.ends inv_bias_circuit
+
+.GLOBAL GND
+.end

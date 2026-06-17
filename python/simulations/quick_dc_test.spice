@@ -1,0 +1,36 @@
+** Quick DC test - Vout_ss only (startup 2us)
+** Sources inverter_ldo_tb.spice for circuit, uses same vars
+
+.include "inverter_ldo_tb_vars.spice"
+
+**** SUPPLY AND REFERENCES ****
+Vdd  Vdd  GND dc Vdd
+Vref Vref GND dc Vref
+
+**** CLOCK for charge pump (two opposite phases) ****
+Vclk  clk  GND PULSE(0 'Vdd' 0 Trise Trise 'Tclk/2' Tclk 0)
+Vclkb clkb GND PULSE('Vdd' 0 0 Trise Trise 'Tclk/2' Tclk 0)
+
+**** LOAD CURRENT - light load DC only ****
+IL Vout net_load dc 'IL_lo'
+Rdummy net_load GND 1
+
+**** TOP-LEVEL LDO INSTANTIATION ****
+xinverter_ldo Vdd Vout Vref clk clkb GND inverter_ldo
+
+**** OUTPUT CAPACITOR ****
+Cout Vout GND 20p
+
+.include "inverter_ldo.spice"
+
+.OPTIONS itl1=500 itl2=200 itl4=300
+
+** Startup transient - measure DC steady state
+.OPTIONS SCALE=1e-6
+tran 1n 2u uic
+meas tran Vout_ss AVG v(Vout) from=500n to=1u
+echo "=== Vout_ss (W_M4 test) ==="
+print Vout_ss
+echo "=> Target: ~0.806V"
+
+.end

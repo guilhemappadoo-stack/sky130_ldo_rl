@@ -1,0 +1,24 @@
+** Parametres CC-CP testbench - SKY130 130nm
+** Vin=1.8V, f_clk=100MHz, Cgate=2pF
+** Tous W, L en micrometres (um)
+**
+** Dimensionnement:
+**   CCP: grande capacite => bonne tension de sortie, faible ondulation
+**        C_mim = W*L*Cmim_density ~ W*L*2fF/um2 (SKY130 cap_mim_m3_1)
+**        Pour C=200fF: W*L*M = 20*20*0.5 = 200fF (W=20, L=20, M=5)
+**   MCP: large W => faible Rdson => bonne efficacite, reponse rapide
+**        L=0.5um (court pour Rdson faible, I/O transistors tolerent)
+
+**** CONDENSATEURS DE POMPE (ideaux pour test) ****
+** Condition: C_CCP >> Cgate pour un boost efficace
+** Cgate (pass device) ~ 840fF => C_CCP doit etre >> 840fF
+** ΔVcp/cycle ≈ Vin * C_CCP/(C_CCP+Cgate)
+**   C_CCP=2pF: ΔV = 1.8*2/(2+0.84) = 1.27V/cycle => Vcp~3.0V en 1 cycle ✓
+**   C_CCP=200fF: ΔV = 1.8*0.2/(0.2+0.84) = 0.35V/cycle => 2 cycles => Vcp~2.5V
+.param C_CCP=2p
+
+**** TRANSISTORS COMMUTATEURS (MCP1-MCP4) ****
+** sky130_fd_pr__pfet_g5v0d10v5: Vtp ~ -0.65V
+** W large pour Rdson faible => moins de pertes pendant le pompage
+** L=0.5um minimum pour transistors I/O dans SKY130
+.param W_MCP=4   L_MCP=0.5
